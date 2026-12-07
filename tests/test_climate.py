@@ -69,11 +69,11 @@ def entity():
 class ClimateTests(unittest.IsolatedAsyncioTestCase):
     async def test_optional_room_sensor_and_distinct_targets(self):
         e,c,_=entity()
-        self.assertEqual(e.current_temperature,21.3)
-        self.assertEqual(e.target_temperature,22)
+        self.assertEqual(e.native_current_temperature,21.3)
+        self.assertEqual(e.native_target_temperature,22)
         self.assertEqual(e.extra_state_attributes['active_target_temperature'],20.5)
         c.data['registers']['temperature_s2']=1920
-        self.assertIsNone(e.current_temperature)
+        self.assertIsNone(e.native_current_temperature)
         self.assertTrue(e.available)
         c.last_update_success=False
         self.assertFalse(e.available)
@@ -139,6 +139,6 @@ class ClimateTests(unittest.IsolatedAsyncioTestCase):
         async def fail(**kwargs): raise climate.EclModbusError('readback failed')
         c.client.async_write_holding_register=fail
         with self.assertRaises(HAError): await e.async_set_temperature(temperature=24)
-        self.assertEqual(e.target_temperature,22)
+        self.assertEqual(e.native_target_temperature,22)
 
 if __name__ == '__main__': unittest.main()

@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 ## [Unreleased]
 
+- Climate entity uses the Home Assistant 2026.11 `native_*` temperature properties (`_attr_native_temperature_unit`, `native_current_temperature`, `native_target_temperature`), removing the deprecation warnings that appear on Core 2026.11+ when the climate platform is loaded. Minimum Home Assistant version is 2026.11.0.
+- When the optional ECA 110 weekly schedule is off, leftover schedule select entities are removed from the entity registry and a warning is logged.
+- Added a diagnostics platform that includes config-entry data and options with the gateway host redacted, plus the `schedule_enabled` and `room_temperature_enabled` flags.
+
 - Display heat-curve parallel displacement in °C in dashboard readings, controls and guidance. The −20 to +20 range and Modbus values are unchanged.
 
 - Direct serial RTU transport remains planned.
