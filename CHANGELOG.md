@@ -10,6 +10,42 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.6.3] - 2026-12-08
+
+- Climate entity uses the Home Assistant 2026.11 `native_*` temperature properties (`_attr_native_temperature_unit`, `native_current_temperature`, `native_target_temperature`), removing the deprecation warnings that appear on Core 2026.11+ when the climate platform is loaded. Minimum Home Assistant version is 2026.11.0. Installations on an older Core are not offered this update.
+- When `schedule_enabled` is false, setup removes this config entry's select registry rows whose unique id contains `_schedule_` and ends in `_select`, and logs the removed entity ids. Day slugs come from the Danish names in `registers.py` (`Mandag`, `Tirsdag`, `Onsdag`, `Torsdag`, `Fredag`, `Lørdag`, `Søndag`). Home Assistant slugify maps `ø` to `o`, so `Lørdag` is `lordag` and `Søndag` is `sondag`. On the device named Teknikrum ECL Comfort 110 Modbus the removed entity ids are:
+  - `select.teknikrum_ecl_comfort_110_modbus_mandag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_mandag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_mandag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_mandag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_tirsdag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_tirsdag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_tirsdag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_tirsdag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_onsdag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_onsdag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_onsdag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_onsdag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_torsdag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_torsdag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_torsdag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_torsdag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_fredag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_fredag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_fredag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_fredag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_lordag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_lordag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_lordag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_lordag_stop_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_sondag_start_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_sondag_stop_1`
+  - `select.teknikrum_ecl_comfort_110_modbus_sondag_start_2`
+  - `select.teknikrum_ecl_comfort_110_modbus_sondag_stop_2`
+
+  Re-enabling the schedule recreates the selects. Custom names and areas on the removed rows are lost. The dashboard card is unchanged, so the resource URL stays `?v=0.6.2`.
+- Added a diagnostics platform that includes config-entry data and options with the gateway host redacted, plus the `schedule_enabled` and `room_temperature_enabled` flags.
+
 ## [0.6.2] - 2026-10-23
 
 - History timestamps from `history/history_during_period` (`lu`/`lc`, Unix seconds) are converted to milliseconds, so the trend covers the selected window instead of a few seconds in 1970.

@@ -35,7 +35,7 @@ class Ecl110Climate(Ecl110WritableEntity, ClimateEntity):
 
     _attr_entity_category = None
     _attr_translation_key = "room_heating"
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = 10
     _attr_max_temp = 30
     _attr_target_temperature_step = 1
@@ -66,11 +66,11 @@ class Ecl110Climate(Ecl110WritableEntity, ClimateEntity):
         return super().available and self.preset_mode is not None
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self._temperature("temperature_s2")
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         # Match the writable setting, not the schedule-adjusted active target.
         return self._temperature("desired_room_temperature")
 
@@ -90,7 +90,7 @@ class Ecl110Climate(Ecl110WritableEntity, ClimateEntity):
             "ecl_device": self._entry.entry_id,
             "ecl_application": self.coordinator.application,
             "active_target_temperature": self._temperature("desired_s2"),
-            "room_sensor_available": self.current_temperature is not None,
+            "room_sensor_available": self.native_current_temperature is not None,
             "off_is_standby": True,
         }
 

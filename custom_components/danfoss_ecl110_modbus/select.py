@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Final
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import (
@@ -16,11 +18,38 @@ from .entity import (
 )
 from .registers import SAFE_WRITABLE_REGISTERS_BY_KEY, EclRegister
 
+_LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES: Final = 0
 SELECT_KEYS: Final = tuple(
     key for key, r in SAFE_WRITABLE_REGISTERS_BY_KEY.items()
     if r.verified_write_values is not None and key != "daylight_saving"
 )
+
+
+def _async_remove_orphaned_schedule_selects(
+    hass: HomeAssistant,
+    entry: ConfigEntry[Any],
+) -> None:
+    """Drop leftover weekly-program selects when the opt-in flag is off."""
+
+    registry = er.async_get(hass)
+    removed: list[str] = []
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        unique_id = entity.unique_id or ""
+        if (
+            entity.domain == "select"
+            and "_schedule_" in unique_id
+            and unique_id.endswith("_select")
+        ):
+            registry.async_remove(entity.entity_id)
+            removed.append(entity.entity_id)
+    if removed:
+        _LOGGER.warning(
+            "Removed %s leftover weekly-schedule select entities because "
+            "schedule_enabled is off: %s",
+            len(removed),
+            ", ".join(removed),
+        )
 
 
 async def async_setup_entry(
@@ -30,17 +59,19 @@ async def async_setup_entry(
 ) -> None:
     """Set up verified select controls."""
 
-    del hass
     coordinator = coordinator_from_entry(entry)
     application = configured_application(entry)
+    schedule_enabled = bool(entry.data.get("schedule_enabled", False))
     async_add_entities(
         Ecl110Select(coordinator, entry, SAFE_WRITABLE_REGISTERS_BY_KEY[key])
         for key in SELECT_KEYS
         if SAFE_WRITABLE_REGISTERS_BY_KEY[key].supports_application(application)
         and (not SAFE_WRITABLE_REGISTERS_BY_KEY[key].write_application
              or SAFE_WRITABLE_REGISTERS_BY_KEY[key].write_application == application)
-        and (not key.startswith("schedule_") or entry.data.get("schedule_enabled", False))
+        and (not key.startswith("schedule_") or schedule_enabled)
     )
+    if not schedule_enabled:
+        _async_remove_orphaned_schedule_selects(hass, entry)
 
 
 class Ecl110Select(Ecl110WritableEntity, SelectEntity):
