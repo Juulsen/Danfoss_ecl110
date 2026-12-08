@@ -129,6 +129,7 @@ class Ecl110DataUpdateCoordinator(
         self.client = client
         self._operation_lock = asyncio.Lock()
         self._fast_poll_task: asyncio.Task[None] | None = None
+        self._valve_fast_poll_failure_logged = False
         self.application = (
             None
             if application in (None, APPLICATION_ALL)
@@ -245,24 +246,58 @@ class Ecl110DataUpdateCoordinator(
         return monotonic() - float(sample_at) < VALVE_FAST_POLL_MIN_GAP_S
 
     async def _async_fast_poll_loop(self) -> None:
-        """Read the two valve outputs between full scans. Failures stay quiet."""
+        """Read the two valve outputs between full scans."""
 
         try:
             while True:
                 await asyncio.sleep(VALVE_FAST_POLL_SECONDS)
                 if not self._valve_outputs_requested() or self._valve_sample_is_fresh():
                     continue
-                try:
-                    async with self._operation_lock:
-                        if self._valve_sample_is_fresh():
-                            continue
-                        data = await self._async_read_valve_outputs()
-                except EclModbusError as err:
-                    _LOGGER.debug("Valve output poll failed: %s", err)
-                    continue
-                self.async_set_updated_data(data)
+                await self._async_sample_valve_outputs()
         except asyncio.CancelledError:
             raise
+
+    async def _async_sample_valve_outputs(self) -> None:
+        """Read 4100/4101 and publish them without touching the full-scan timer."""
+
+        try:
+            async with self._operation_lock:
+                if self._valve_sample_is_fresh():
+                    return
+                data = await self._async_read_valve_outputs()
+        except EclModbusError as err:
+            self._log_valve_fast_poll_failure(err)
+            return
+        self._valve_fast_poll_failure_logged = False
+        self._publish_fast_poll(data)
+
+    def _log_valve_fast_poll_failure(self, err: EclModbusError) -> None:
+        """Warn once per failure streak. Repeats stay at debug."""
+
+        if self._valve_fast_poll_failure_logged:
+            _LOGGER.debug(
+                "Valve output poll of registers 4100 and 4101 failed: %s",
+                err,
+            )
+            return
+        self._valve_fast_poll_failure_logged = True
+        _LOGGER.warning(
+            "Valve output poll of registers 4100 and 4101 failed: %s",
+            err,
+        )
+
+    def _publish_fast_poll(self, data: CoordinatorData) -> None:
+        """Notify listeners without resetting the coordinator interval.
+
+        ``DataUpdateCoordinator.async_set_updated_data`` cancels the scheduled
+        refresh and starts ``update_interval`` over. Calling it every 5 s
+        pushed the 15 s full scan forward forever, so only the startup read
+        of S1–S4 stayed available.
+        """
+
+        self.data = data
+        self.last_update_success = True
+        self.async_update_listeners()
 
     async def _async_read_valve_outputs(self) -> CoordinatorData:
         """Read 4100 and 4101 and merge them into the latest coordinator data."""

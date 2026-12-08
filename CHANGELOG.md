@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.6.5] - 2026-12-08
+
+- The 5 s valve-output poll no longer calls `async_set_updated_data`. That Home Assistant method cancels the scheduled refresh and starts the scan interval over, so a poll every 5 s postponed the 15 s full scan forever. After a restart only the startup read (S1–S4) stayed available; desired S3, pump, mode and the other settings never returned. The fast poll still updates 4100/4101, and the full scan keeps its original interval. A failed fast poll logs a warning once per failure streak. The dashboard card is unchanged, so the resource URL stays `?v=0.6.4`.
+
 ## [0.6.4] - 2026-12-08
 
 - Added sensor **Valve position (estimate)** / **Ventilstilling (estimat)**. It integrates the time holding registers 4100 (open) and 4101 (close) stay on between polls and divides by menu 6186, register 11185 (motor travel time). The value is clamped to 0–100 % and stored with RestoreEntity. It stays `unknown` with attribute `calibration: not_yet_calibrated` until one direction has been on without a gap for at least that travel time (an end-stop). It does not start at 50 %, and a restart keeps the last percent. If 11185 cannot be read, the last travel time that was read is used; until one has been read, the percent does not move. Pulses shorter than the poll are still missed, and a gap longer than 60 s is not counted as motor runtime.

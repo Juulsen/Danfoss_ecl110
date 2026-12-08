@@ -72,6 +72,78 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data['registers']['temperature_s1'], 100)
         self.assertIsInstance(data['valve_output_sampled_at'], float)
 
+    async def test_fast_poll_keeps_regular_data_and_scan_time(self):
+        """A 5 s valve sample must not drop other registers or reset the scan."""
+        c=coordinator()
+        c.update_interval=timedelta(seconds=15)
+        c._valve_fast_poll_failure_logged=False
+        c.last_update_success=True
+        c.data={
+            'registers': {
+                'temperature_s1': 100,
+                'temperature_s3': 447,
+                'desired_s3': 450,
+                'pump_state': 1,
+                'desired_mode': 2,
+            },
+            'device_id': 5,
+            'application': '130',
+        }
+        clock={'now': 5.0}
+        next_full_scan=[15.0]
+        resets=[]
+
+        def async_set_updated_data(data):
+            # Home Assistant cancels the pending refresh and schedules a new
+            # one update_interval from now. That is what starved the full scan.
+            resets.append(clock['now'])
+            next_full_scan[0]=clock['now']+c.update_interval.total_seconds()
+            c.data=data
+
+        notified=[]
+        c.async_set_updated_data=async_set_updated_data
+        c.async_update_listeners=lambda: notified.append(dict(c.data['registers']))
+
+        async def read(**kw):
+            self.assertEqual((kw['address'], kw['count']), (4100, 2))
+            return [0, 1]
+        c.client.async_read_holding_registers=read
+
+        await c._async_sample_valve_outputs()
+
+        self.assertEqual(resets, [])
+        self.assertEqual(next_full_scan[0], 15.0)
+        self.assertEqual(c.update_interval, timedelta(seconds=15))
+        registers=c.data['registers']
+        self.assertEqual(registers['temperature_s1'], 100)
+        self.assertEqual(registers['temperature_s3'], 447)
+        self.assertEqual(registers['desired_s3'], 450)
+        self.assertEqual(registers['pump_state'], 1)
+        self.assertEqual(registers['desired_mode'], 2)
+        self.assertEqual(registers['valve_open_signal'], 0)
+        self.assertEqual(registers['valve_close_signal'], 1)
+        self.assertEqual(notified, [registers])
+        self.assertTrue(c.last_update_success)
+
+    async def test_fast_poll_failure_warns_once_and_keeps_data(self):
+        c=coordinator()
+        c._valve_fast_poll_failure_logged=False
+        c.data={'registers': {'temperature_s3': 447, 'desired_s3': 450}}
+        error=sys.modules['ecl_contract.modbus_client'].EclModbusError('gateway busy')
+
+        async def read(**kw):
+            raise error
+        c.client.async_read_holding_registers=read
+
+        with self.assertLogs(co._LOGGER, level='WARNING') as first:
+            await c._async_sample_valve_outputs()
+        self.assertIn('4100', first.output[0])
+        self.assertEqual(c.data['registers']['desired_s3'], 450)
+        self.assertEqual(c.data['registers']['temperature_s3'], 447)
+
+        with self.assertNoLogs(co._LOGGER, level='WARNING'):
+            await c._async_sample_valve_outputs()
+
     def test_fast_poll_stays_off_when_scan_is_already_five_seconds(self):
         c=coordinator()
         c._fast_poll_task=None
