@@ -174,9 +174,7 @@ class Ecl110DataUpdateCoordinator(
     async def _async_update_data(self) -> CoordinatorData:
         """Read active registers and expose raw values by register key."""
         async with self._operation_lock:
-            data = await self._async_read_data()
-        self._ensure_fast_poll()
-        return data
+            return await self._async_read_data()
 
     async def _async_read_data(self) -> CoordinatorData:
         """Read a complete poll without interleaving setting writes."""
@@ -211,14 +209,16 @@ class Ecl110DataUpdateCoordinator(
         self._stamp_valve_outputs(data, raw_values)
         return data
 
-    def _ensure_fast_poll(self) -> None:
-        """Poll registers 4100 and 4101 every 5 s when the main scan is slower.
+    def start_valve_fast_poll(self) -> None:
+        """Start the 5 s output poll after the first full refresh has returned.
 
-        One holding-register read of two adjacent addresses. The 19200 baud
-        RTU side already waits ``request_delay`` between requests. Pulses
-        shorter than 5 s, including the 200 ms minimum gear pulse, are still
-        missed. When the configured scan is already 5 s or faster, the main
-        poll is the only sample.
+        ``entry.async_create_background_task`` does not block startup.
+        ``hass.async_create_task`` does: bootstrap waits until the task
+        finishes, and this loop never finishes, so setup sat at
+        ``_async_fast_poll_loop`` until the startup timeout. The task is
+        cancelled when the config entry unloads and from ``async_shutdown``.
+        When the scan interval is already 5 s or faster, the main poll is
+        the only sample.
         """
 
         task = self._fast_poll_task
@@ -227,7 +227,15 @@ class Ecl110DataUpdateCoordinator(
         interval = self.update_interval.total_seconds() if self.update_interval else 0
         if interval <= VALVE_FAST_POLL_SECONDS:
             return
-        self._fast_poll_task = self.hass.async_create_task(self._async_fast_poll_loop())
+        entry = self.config_entry
+        if entry is None:
+            return
+        self._fast_poll_task = entry.async_create_background_task(
+            self.hass,
+            self._async_fast_poll_loop(),
+            name="ECL110 valve output poll",
+            eager_start=False,
+        )
 
     def _valve_outputs_requested(self) -> bool:
         """Return whether an entity is subscribed to both valve outputs."""
@@ -264,12 +272,14 @@ class Ecl110DataUpdateCoordinator(
             async with self._operation_lock:
                 if self._valve_sample_is_fresh():
                     return
-                data = await self._async_read_valve_outputs()
+                open_raw, close_raw = await self._async_read_valve_pair()
         except EclModbusError as err:
             self._log_valve_fast_poll_failure(err)
             return
         self._valve_fast_poll_failure_logged = False
-        self._publish_fast_poll(data)
+        self._merge_valve_sample(open_raw, close_raw)
+        self.last_update_success = True
+        self.async_update_listeners()
 
     def _log_valve_fast_poll_failure(self, err: EclModbusError) -> None:
         """Warn once per failure streak. Repeats stay at debug."""
@@ -286,21 +296,29 @@ class Ecl110DataUpdateCoordinator(
             err,
         )
 
-    def _publish_fast_poll(self, data: CoordinatorData) -> None:
-        """Notify listeners without resetting the coordinator interval.
+    def _merge_valve_sample(self, open_raw: int, close_raw: int) -> None:
+        """Write only 4100 and 4101 into the current data.
 
-        ``DataUpdateCoordinator.async_set_updated_data`` cancels the scheduled
-        refresh and starts ``update_interval`` over. Calling it every 5 s
-        pushed the 15 s full scan forward forever, so only the startup read
-        of S1–S4 stayed available.
+        The fast poll must not replace ``self.data`` or the registers
+        mapping. A copied snapshot assigned back over the full scan left
+        diagnostics with only S1–S4 plus the two valve outputs.
+        ``async_set_updated_data`` is also not used: it cancels the scheduled
+        refresh and starts the scan interval over.
         """
 
-        self.data = data
-        self.last_update_success = True
-        self.async_update_listeners()
+        data = self.data
+        if not isinstance(data, dict):
+            return
+        registers = data.get("registers")
+        if not isinstance(registers, dict):
+            registers = {}
+            data["registers"] = registers
+        registers["valve_open_signal"] = open_raw
+        registers["valve_close_signal"] = close_raw
+        data[VALVE_OUTPUT_SAMPLED_AT] = monotonic()
 
-    async def _async_read_valve_outputs(self) -> CoordinatorData:
-        """Read 4100 and 4101 and merge them into the latest coordinator data."""
+    async def _async_read_valve_pair(self) -> tuple[int, int]:
+        """Read adjacent holdings 4100 and 4101. Does not touch coordinator data."""
 
         open_register = REGISTERS_BY_KEY["valve_open_signal"]
         close_register = REGISTERS_BY_KEY["valve_close_signal"]
@@ -312,21 +330,7 @@ class Ecl110DataUpdateCoordinator(
         )
         if len(values) != 2:
             raise EclModbusError("Valve output read did not return two registers")
-        data = dict(self.data) if isinstance(self.data, Mapping) else {}
-        registers = dict(self.raw_register_values())
-        registers[open_register.key] = int(values[0])
-        registers[close_register.key] = int(values[1])
-        data["registers"] = registers
-        data.setdefault("device_id", self.client.device_id)
-        data.setdefault("application", self.application or APPLICATION_ALL)
-        self._stamp_valve_outputs(
-            data,
-            {
-                open_register.key: int(values[0]),
-                close_register.key: int(values[1]),
-            },
-        )
-        return data
+        return int(values[0]), int(values[1])
 
     @staticmethod
     def _stamp_valve_outputs(

@@ -215,6 +215,9 @@ async def async_setup_entry(
         client=client,
         coordinator=coordinator,
     )
+    # After the first refresh, so bootstrap is not waiting on the loop and
+    # the startup temperature read is already in coordinator.data.
+    coordinator.start_valve_fast_poll()
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     try:
