@@ -103,7 +103,7 @@
           "estimate_valve": "Estimeret ventilåbning"
         },
         "data_description": {
-          "estimate_valve": "Valgfrit. Viser en omtrentlig procent ud fra gangtiden på 96 s. Den er markeret som et estimat og er ikke en målt stilling."
+          "estimate_valve": "Valgfrit. Viser den estimerede procent fra ventilstillingssensoren. Den er ukendt, indtil ventilen har kørt en fuld gangtid i én retning. Den er markeret som et estimat og er ikke en målt stilling."
         }
       },
       "plant_equipment": {
@@ -471,6 +471,9 @@
           "on": "Til"
         }
       },
+      "valve_position_estimate": {
+        "name": "Ventilstilling (estimat)"
+      },
       "valve_running_time": {
         "name": "Ventilmotorens fulde gangtid"
       },
@@ -802,6 +805,14 @@
         "state": {
           "off": "OFF"
         }
+      }
+    },
+    "binary_sensor": {
+      "valve_opening": {
+        "name": "Ventil åbner"
+      },
+      "valve_closing": {
+        "name": "Ventil lukker"
       }
     },
     "switch": {

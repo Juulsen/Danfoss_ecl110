@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
+from time import monotonic
 from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry
@@ -28,6 +29,11 @@ from .registers import (
     EclRegister,
     REGISTERS_BY_KEY,
     SENSOR_REGISTERS,
+)
+from .valve_estimate import (
+    VALVE_FAST_POLL_MIN_GAP_S,
+    VALVE_FAST_POLL_SECONDS,
+    VALVE_OUTPUT_SAMPLED_AT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -122,6 +128,7 @@ class Ecl110DataUpdateCoordinator(
         )
         self.client = client
         self._operation_lock = asyncio.Lock()
+        self._fast_poll_task: asyncio.Task[None] | None = None
         self.application = (
             None
             if application in (None, APPLICATION_ALL)
@@ -166,7 +173,9 @@ class Ecl110DataUpdateCoordinator(
     async def _async_update_data(self) -> CoordinatorData:
         """Read active registers and expose raw values by register key."""
         async with self._operation_lock:
-            return await self._async_read_data()
+            data = await self._async_read_data()
+        self._ensure_fast_poll()
+        return data
 
     async def _async_read_data(self) -> CoordinatorData:
         """Read a complete poll without interleaving setting writes."""
@@ -193,15 +202,114 @@ class Ecl110DataUpdateCoordinator(
                 f"{self.client.device_id}: {err}"
             ) from err
 
-        return {
+        data: CoordinatorData = {
             "registers": raw_values,
             "device_id": self.client.device_id,
             "application": self.application or APPLICATION_ALL,
         }
+        self._stamp_valve_outputs(data, raw_values)
+        return data
+
+    def _ensure_fast_poll(self) -> None:
+        """Poll registers 4100 and 4101 every 5 s when the main scan is slower.
+
+        One holding-register read of two adjacent addresses. The 19200 baud
+        RTU side already waits ``request_delay`` between requests. Pulses
+        shorter than 5 s, including the 200 ms minimum gear pulse, are still
+        missed. When the configured scan is already 5 s or faster, the main
+        poll is the only sample.
+        """
+
+        task = self._fast_poll_task
+        if task is not None and not task.done():
+            return
+        interval = self.update_interval.total_seconds() if self.update_interval else 0
+        if interval <= VALVE_FAST_POLL_SECONDS:
+            return
+        self._fast_poll_task = self.hass.async_create_task(self._async_fast_poll_loop())
+
+    def _valve_outputs_requested(self) -> bool:
+        """Return whether an entity is subscribed to both valve outputs."""
+
+        requested = {register.key for register in self._requested_registers()}
+        return "valve_open_signal" in requested and "valve_close_signal" in requested
+
+    def _valve_sample_is_fresh(self) -> bool:
+        """Return whether the main poll just read the valve outputs."""
+
+        if not isinstance(self.data, Mapping):
+            return False
+        sample_at = self.data.get(VALVE_OUTPUT_SAMPLED_AT)
+        if isinstance(sample_at, bool) or not isinstance(sample_at, (int, float)):
+            return False
+        return monotonic() - float(sample_at) < VALVE_FAST_POLL_MIN_GAP_S
+
+    async def _async_fast_poll_loop(self) -> None:
+        """Read the two valve outputs between full scans. Failures stay quiet."""
+
+        try:
+            while True:
+                await asyncio.sleep(VALVE_FAST_POLL_SECONDS)
+                if not self._valve_outputs_requested() or self._valve_sample_is_fresh():
+                    continue
+                try:
+                    async with self._operation_lock:
+                        if self._valve_sample_is_fresh():
+                            continue
+                        data = await self._async_read_valve_outputs()
+                except EclModbusError as err:
+                    _LOGGER.debug("Valve output poll failed: %s", err)
+                    continue
+                self.async_set_updated_data(data)
+        except asyncio.CancelledError:
+            raise
+
+    async def _async_read_valve_outputs(self) -> CoordinatorData:
+        """Read 4100 and 4101 and merge them into the latest coordinator data."""
+
+        open_register = REGISTERS_BY_KEY["valve_open_signal"]
+        close_register = REGISTERS_BY_KEY["valve_close_signal"]
+        if close_register.address != open_register.address + 1:
+            raise EclModbusError("Valve open and close registers are not adjacent")
+        values = await self.client.async_read_holding_registers(
+            address=open_register.address,
+            count=2,
+        )
+        if len(values) != 2:
+            raise EclModbusError("Valve output read did not return two registers")
+        data = dict(self.data) if isinstance(self.data, Mapping) else {}
+        registers = dict(self.raw_register_values())
+        registers[open_register.key] = int(values[0])
+        registers[close_register.key] = int(values[1])
+        data["registers"] = registers
+        data.setdefault("device_id", self.client.device_id)
+        data.setdefault("application", self.application or APPLICATION_ALL)
+        self._stamp_valve_outputs(
+            data,
+            {
+                open_register.key: int(values[0]),
+                close_register.key: int(values[1]),
+            },
+        )
+        return data
+
+    @staticmethod
+    def _stamp_valve_outputs(
+        data: CoordinatorData,
+        raw_values: Mapping[str, int],
+    ) -> None:
+        """Record when this payload actually contains a new output sample."""
+
+        if "valve_open_signal" in raw_values and "valve_close_signal" in raw_values:
+            data[VALVE_OUTPUT_SAMPLED_AT] = monotonic()
 
     async def async_shutdown(self) -> None:
         """Stop scheduled polls, then close the Modbus client."""
 
+        task = self._fast_poll_task
+        if task is not None:
+            task.cancel()
+            self._fast_poll_task = None
         await super().async_shutdown()
         await self.client.async_close()
 

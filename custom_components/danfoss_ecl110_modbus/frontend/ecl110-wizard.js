@@ -100,7 +100,7 @@
         estimateInput.type = 'checkbox';
         estimateInput.checked = !!draft.estimate_valve;
         estimateInput.onchange = () => { draft.estimate_valve = estimateInput.checked; };
-        estimate.append(estimateInput, document.createTextNode(' ' + tr('Vis estimeret ventilåbning (≈, ud fra gangtid 96 s)', 'Show estimated valve position (≈, from the 96 s travel time)')));
+        estimate.append(estimateInput, document.createTextNode(' ' + tr('Vis estimeret ventilåbning (≈). Ukendt, indtil ventilen har kørt en fuld gangtid i én retning.', 'Show estimated valve position (≈). Unknown until the valve has run one full travel time in one direction.')));
         dialog.append(estimate);
       }
       if (step === 2) {

@@ -405,7 +405,18 @@ _registers.extend(
             key="valve_open_signal",
             address=4100,
             name="Ventil åbner",
-            description="Formodet signal for åbning af motorventilen.",
+            description=(
+                "Triac-udgang M1 åbne, holding 4100. Råværdi 1 betyder at "
+                "udgangen er tændt, 0 at den er slukket. Observeret på "
+                "applikation 130. Historikkens pulslængde følger "
+                "poll-intervallet; kortere pulser kan mangle."
+            ),
+            description_en=(
+                "M1 open triac, holding register 4100. Raw 1 means the output "
+                "is on, raw 0 means it is off. Observed on application 130. "
+                "History pulse length follows the poll interval; shorter "
+                "pulses can be missed."
+            ),
             access=RegisterAccess.READ_UNCONFIRMED,
             platform=EntityPlatform.SENSOR,
             options=_ON_OFF,
@@ -417,7 +428,18 @@ _registers.extend(
             key="valve_close_signal",
             address=4101,
             name="Ventil lukker",
-            description="Formodet signal for lukning af motorventilen.",
+            description=(
+                "Triac-udgang M1 lukke, holding 4101. Råværdi 1 betyder at "
+                "udgangen er tændt, 0 at den er slukket. Observeret på "
+                "applikation 130. Historikkens pulslængde følger "
+                "poll-intervallet; kortere pulser kan mangle."
+            ),
+            description_en=(
+                "M1 close triac, holding register 4101. Raw 1 means the "
+                "output is on, raw 0 means it is off. Observed on application "
+                "130. History pulse length follows the poll interval; shorter "
+                "pulses can be missed."
+            ),
             access=RegisterAccess.READ_UNCONFIRMED,
             platform=EntityPlatform.SENSOR,
             options=_ON_OFF,
@@ -707,7 +729,7 @@ _registers.extend(
             access=RegisterAccess.READ_UNCONFIRMED,
             platform=EntityPlatform.SENSOR,
             state_class="measurement",
-            enabled_by_default=False,
+            enabled_by_default=True,
             confidence=RegisterConfidence.INFERRED,
         ),
         _unknown(60007),
@@ -1356,8 +1378,18 @@ _DISPLAY_METADATA: Final = {
     ),
     'desired_s3': dict(
         name='Ønsket fremløbstemperatur S3',
-        description='Ønsket S3. Skalering 0,1 °C er udledt af råværdier 300/321; skal bekræftes på ECL-displayet.',
-        description_en='Desired S3. Scale 0.1 °C inferred from raw readings 300/321; verify against the ECL display.',
+        description=(
+            'Ønsket fremløbstemperatur for S3. Skalering 0,1 °C. På applikation '
+            '130 følger værdien den målte fremløbstemperatur inden for '
+            'neutralzonen og er derfor tændt som standard, så den kan plottes '
+            'mod S3. Danfoss har ikke publiceret registeret.'
+        ),
+        description_en=(
+            'Desired flow temperature for S3. Scale 0.1 °C. On application 130 '
+            'it tracks the measured flow temperature inside the neutral zone, '
+            'so the sensor is enabled by default and can be graphed against '
+            'S3. Danfoss has not published this register.'
+        ),
         scale=0.1,
         precision=1,
         unit='°C',

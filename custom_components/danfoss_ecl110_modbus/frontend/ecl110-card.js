@@ -1,5 +1,5 @@
 /* ECL110 dashboard by Juulsen. No external card or CDN dependencies. */
-const ECL_VERSION = '0.6.2';
+const ECL_VERSION = '0.6.4';
 async function eclLoadLibs(){
   if(globalThis.Ecl110Plant&&globalThis.Ecl110Diagram&&globalThis.Ecl110Chart&&globalThis.Ecl110Wizard&&globalThis.Ecl110Art)return;
   for(const file of ['ecl110-plant.js','ecl110-diagram.js','ecl110-chart.js','ecl110-wizard.js','ecl110-art.js']){
@@ -380,7 +380,7 @@ class Ecl110Card extends HTMLElement {
     try{
       const rows=await this._hass.callWS({type:'config/entity_registry/list'});
       return rows.filter(row=>row.config_entry_id===id&&row.disabled_by).map(row=>{
-        const key=['valve_open_signal','valve_close_signal','actual_mode','pump_state'].find(item=>(row.unique_id||'').endsWith('_'+item)||(row.unique_id||'').endsWith('_'+item+'_sensor'));
+        const key=['valve_open_signal','valve_close_signal','actual_mode','pump_state'].find(item=>(row.unique_id||'').endsWith('_'+item)||(row.unique_id||'').endsWith('_'+item+'_sensor')||(row.unique_id||'').endsWith('_'+item+'_binary'));
         return key?{entity_id:row.entity_id,key,name:row.name||row.entity_id}:null;
       }).filter(Boolean);
     }catch{return [];}
@@ -407,19 +407,28 @@ class Ecl110Card extends HTMLElement {
     if(power)values.heat_power=this.textState(power);
     const desired=this.num('desired_s3');
     if(desired!=null)values.desired_flow='→ '+this.fmt(desired,1,'°');
-    if(plant.estimate_valve){const pct=this.valveEstimate();if(pct!=null)values.valve='≈ '+Math.round(pct)+' %';}
+    if(plant.estimate_valve){
+      const pct=this.valvePercent();
+      values.valve=pct==null?'–':'≈ '+Math.round(pct)+' %';
+    }
     return values;
   }
-  valveEstimate(){
-    const travel=this.num('valve_running_time')||96;
-    const open=this.find('valve_open_signal',false)?.[1].state==='on';
-    const close=this.find('valve_close_signal',false)?.[1].state==='on';
-    const now=Date.now();
-    if(this._valveAt==null){this._valveAt=now;this._valvePct=50;}
-    const dt=Math.min(30,(now-this._valveAt)/1000);this._valveAt=now;
-    if(open)this._valvePct=Math.min(100,this._valvePct+dt/travel*100);
-    if(close)this._valvePct=Math.max(0,this._valvePct-dt/travel*100);
-    return this._valvePct;
+  valvePercent(){
+    const matches=this.entities().filter(([,state])=>state.attributes?.register_key==='valve_position_estimate');
+    const match=matches.find(([,state])=>{
+      const raw=String(state.state??'').trim();
+      return raw&&raw!=='unavailable'&&raw!=='unknown'&&raw!=='none';
+    })||matches[0];
+    if(!match)return null;
+    const raw=String(match[1].state??'').trim();
+    if(!raw||raw==='unavailable'||raw==='unknown'||raw==='none')return null;
+    const value=Number(raw.replace(',','.'));
+    return Number.isFinite(value)?value:null;
+  }
+  outputOn(key){
+    const matches=this.entities().filter(([,state])=>state.attributes?.register_key===key);
+    const ready=matches.find(([,state])=>state.state==='on'||state.state==='off');
+    return (ready||matches[0])?.[1].state==='on';
   }
   artValues(){
     const plant=this.resolvedPlant();
@@ -433,7 +442,12 @@ class Ecl110Card extends HTMLElement {
     const pump=this.find('pump_state',false);
     const pumpText=!pump||['unavailable','unknown',''].includes(String(pump[1].state||''))?dash:(pump[1].state==='on'?this.tr('Til','On'):this.tr('Fra','Off'));
     let valveText=dash;
-    if(plant.estimate_valve){const pct=this.valveEstimate();if(pct!=null)valveText=Math.round(pct)+' %';}
+    let valveBind='';
+    if(plant.estimate_valve){
+      valveBind='valve_position_estimate';
+      const pct=this.valvePercent();
+      if(pct!=null)valveText='≈ '+Math.round(pct)+' %';
+    }
     const box=(text,bind)=>({text,bind:bind||''});
     return {
       'val-display':box(dash,''),
@@ -441,7 +455,7 @@ class Ecl110Card extends HTMLElement {
       'val-s3':box(temp('temperature_s3'),'temperature_s3'),
       'val-s5':box(temp('temperature_s4'),'temperature_s4'),
       'val-rum':room,
-      'val-ventil':box(valveText,plant.estimate_valve?'valve_running_time':''),
+      'val-ventil':box(valveText,valveBind),
       'val-pumpe':box(pumpText,pump?'pump_state':''),
       'val-driftsform':setting('desired_mode',0),
       'val-kredslob':box(dash,''),
@@ -477,10 +491,11 @@ class Ecl110Card extends HTMLElement {
     const pump=this.find('pump_state',false);
     const running=!pump||pump[1].state==='on';
     row.append(this.chip(running?'ok':'idle',pump?(running?this.tr('P1 kører','P1 running'):this.tr('P1 stopper','P1 stopped')):this.tr('P1','P1')));
-    const open=this.find('valve_open_signal',false)?.[1].state==='on';
-    const close=this.find('valve_close_signal',false)?.[1].state==='on';
+    const open=this.outputOn('valve_open_signal');
+    const close=this.outputOn('valve_close_signal');
     const valve=open?this.tr('M1 åbner','M1 opening'):close?this.tr('M1 lukker','M1 closing'):this.tr('M1 hviler','M1 idle');
-    const extra=this.resolvedPlant().estimate_valve&&this.valveEstimate()!=null?' · ≈'+Math.round(this.valveEstimate())+' %':'';
+    const pct=this.resolvedPlant().estimate_valve?this.valvePercent():null;
+    const extra=pct==null?'':' · ≈'+Math.round(pct)+' %';
     row.append(this.chip('idle',valve+extra));
     const flow=this.num('temperature_s3');const desiredFlow=this.num('desired_s3');
     if(flow!=null&&desiredFlow!=null){const delta=flow-desiredFlow;row.append(this.chip('warn',this.tr('Afv. ','Dev. ')+(delta>=0?'+':'')+this.fmt(delta,1,'K')));}
