@@ -95,6 +95,13 @@ class RegisterDecodingTests(unittest.TestCase):
         self.assertEqual(setting.verified_write_range, (10, 30))
         self.assertEqual(setting.write_application, '130')
 
+    def test_desired_flow_is_enabled_for_graphing(self):
+        desired = registers.REGISTERS_BY_KEY['desired_s3']
+        self.assertTrue(desired.enabled_by_default)
+        self.assertEqual(desired.address, 11229)
+        self.assertEqual(desired.decode(321), 32.1)
+        self.assertEqual(desired.unit, '°C')
+
     def test_unknown_registers_remain_hidden(self):
         self.assertEqual(len(registers.REGISTERS), 112)
         self.assertEqual(len(registers.SENSOR_REGISTERS), 86)

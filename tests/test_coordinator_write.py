@@ -59,3 +59,23 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         c._operation_lock.release()
         await task
         self.assertEqual(c.client.writes,[(11174,7)])
+
+    async def test_valve_output_read_merges_and_stamps(self):
+        c=coordinator()
+        async def read(**kw):
+            self.assertEqual((kw['address'], kw['count']), (4100, 2))
+            return [1, 0]
+        c.client.async_read_holding_registers=read
+        data=await c._async_read_valve_outputs()
+        self.assertEqual(data['registers']['valve_open_signal'], 1)
+        self.assertEqual(data['registers']['valve_close_signal'], 0)
+        self.assertEqual(data['registers']['temperature_s1'], 100)
+        self.assertIsInstance(data['valve_output_sampled_at'], float)
+
+    def test_fast_poll_stays_off_when_scan_is_already_five_seconds(self):
+        c=coordinator()
+        c._fast_poll_task=None
+        c.update_interval=timedelta(seconds=5)
+        c.hass=None
+        c._ensure_fast_poll()
+        self.assertIsNone(c._fast_poll_task)

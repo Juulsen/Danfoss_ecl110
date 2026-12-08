@@ -103,7 +103,7 @@
           "estimate_valve": "Estimated valve position"
         },
         "data_description": {
-          "estimate_valve": "Optional. Shows an approximate percent from the 96 s travel time. It is marked as an estimate and is not a measured position."
+          "estimate_valve": "Optional. Shows the estimated percent from the valve position sensor. It stays unknown until the valve has run one full travel time in one direction. It is marked as an estimate and is not a measured position."
         }
       },
       "plant_equipment": {
@@ -471,6 +471,9 @@
           "on": "On"
         }
       },
+      "valve_position_estimate": {
+        "name": "Valve position (estimate)"
+      },
       "valve_running_time": {
         "name": "Valve motor full travel time"
       },
@@ -802,6 +805,14 @@
         "state": {
           "off": "OFF"
         }
+      }
+    },
+    "binary_sensor": {
+      "valve_opening": {
+        "name": "Valve opening"
+      },
+      "valve_closing": {
+        "name": "Valve closing"
       }
     },
     "switch": {

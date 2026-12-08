@@ -159,7 +159,9 @@ async def ws_entities_enable(
             continue
         unique = entity.unique_id or ""
         if not any(
-            unique.endswith(f"_{key}") or unique.endswith(f"_{key}_sensor")
+            unique.endswith(f"_{key}")
+            or unique.endswith(f"_{key}_sensor")
+            or unique.endswith(f"_{key}_binary")
             for key in allowed
         ):
             continue

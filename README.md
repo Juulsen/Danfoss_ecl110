@@ -70,7 +70,7 @@ The integration is in the [HACS default list](https://github.com/hacs/default). 
 
 Existing config entries and entity IDs are kept. Use **Reconfigure** on the integration to change host, application, or options.
 
-After upgrading to **0.6.2** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser.
+After upgrading to **0.6.4** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser. The valve drawing reads **Ventilstilling (estimat)**. That sensor stays unknown until the actuator has run one full travel time in one direction, and it is not a measured position.
 
 ## Configuration
 
@@ -136,7 +136,7 @@ Changing the target alone does not change mode or the weekly schedule. Flow or r
 1. **Settings → Dashboards → Resources → Add resource** — type **JavaScript module**:
 
    ```text
-   /ecl110-static/ecl110-card.js?v=0.6.2
+   /ecl110-static/ecl110-card.js?v=0.6.4
    ```
 
 2. Add a manual card:
@@ -181,6 +181,8 @@ Overview can show **Graphic** (process diagram from plant config) or **Tiles** (
 **Curve** shows a simplified heat curve with outdoor and flow axes, operating point, and calculated flow at current outdoor temperature. Unsaved slope appears as a solid preview over the saved curve. The same trend (default **last 24 hours**, ending at now) is on Overview and Curve. The card refetches history on the configured interval and when the page becomes visible. Admins confirm before writing slope or parallel shift.
 
 **Alarms** lists calculated checks (return limit, missing sensors, communication) and recent logbook rows.
+
+**Valve position** on the drawing is the sensor **Ventilstilling (estimat)** when estimated position is enabled. It shows `–` until an end-stop has calibrated it. **Ønsket fremløbstemperatur S3** is enabled by default and can be graphed against measured flow S3. **Ventil åbner** and **Ventil lukker** are binary sensors for registers 4100 and 4101; the older enum sensors with the same signals keep their entity ids.
 
 Optional `plant:` on a card overrides integration plant settings for that card only. Priority: card → integration → values detected from the controller.
 
@@ -252,7 +254,7 @@ Definitions live in [`registers.py`](custom_components/danfoss_ecl110_modbus/reg
 | **Modbus error from ECL** | Correct slave ID, no duplicate masters, increase **request delay** or **timeout** |
 | **Entities unavailable** | Scan interval, gateway logs, pymodbus errors in the Home Assistant log |
 | **Climate shows no current temp** | S2 not wired or disabled; setpoint control can still work |
-| **Card blank or old UI** | Correct resource URL with `?v=0.6.2`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
+| **Card blank or old UI** | Correct resource URL with `?v=0.6.4`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
 | **Trend shows a few seconds or 1970** | Upgrade to 0.6.2 or newer so history timestamps are read as Unix seconds |
 | **Control disabled in card** | Entity disabled on device page; enable after wizard prompt |
 

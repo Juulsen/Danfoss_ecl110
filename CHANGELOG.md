@@ -10,6 +10,14 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.6.4] - 2026-12-08
+
+- Added sensor **Valve position (estimate)** / **Ventilstilling (estimat)**. It integrates the time holding registers 4100 (open) and 4101 (close) stay on between polls and divides by menu 6186, register 11185 (motor travel time). The value is clamped to 0–100 % and stored with RestoreEntity. It stays `unknown` with attribute `calibration: not_yet_calibrated` until one direction has been on without a gap for at least that travel time (an end-stop). It does not start at 50 %, and a restart keeps the last percent. If 11185 cannot be read, the last travel time that was read is used; until one has been read, the percent does not move. Pulses shorter than the poll are still missed, and a gap longer than 60 s is not counted as motor runtime.
+- Registers 4100 and 4101 are also binary sensors **Valve opening** / **Valve closing** (`binary_sensor`, raw 1 = on). The existing enum sensors keep their entity ids and history. ON means the triac is driving, not that the valve is fully open, so the binary sensors have no opening/closing device class. Their unique ids end in `_valve_open_signal_binary` and `_valve_close_signal_binary`, which the plant wizard can enable.
+- When the scan interval is slower than 5 s, the coordinator reads only 4100 and 4101 every 5 s (one request for the two adjacent registers). That is skipped when the main poll already sampled them within 4 s, and it is not started when the scan interval is already 5 s or faster. The minimum gear pulse (about 200 ms at the factory setting) is still shorter than 5 s.
+- The dashboard card no longer starts an estimated valve position at 50 %. It shows the new sensor, or `–` while that sensor is unknown. Card resource and footer version are `0.6.4` (`/ecl110-static/ecl110-card.js?v=0.6.4`).
+- Desired flow temperature S3 (register 11229) is enabled by default. An existing entity that was disabled by the integration default is enabled on setup. An entity disabled by the user is left disabled. The 0.1 °C scale is still not in a Danfoss register list; on application 130 the value tracks measured S3 inside the neutral zone.
+
 ## [0.6.3] - 2026-12-08
 
 - Climate entity uses the Home Assistant 2026.11 `native_*` temperature properties (`_attr_native_temperature_unit`, `native_current_temperature`, `native_target_temperature`), removing the deprecation warnings that appear on Core 2026.11+ when the climate platform is loaded. Minimum Home Assistant version is 2026.11.0. Installations on an older Core are not offered this update.

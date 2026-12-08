@@ -25,6 +25,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -41,6 +42,7 @@ from .registers import (
     RegisterConfidence,
     SENSOR_REGISTERS,
 )
+from .valve_position import Ecl110ValvePositionSensor
 
 PARALLEL_UPDATES: Final = 0
 _MISSING: Final = object()
@@ -180,20 +182,47 @@ async def async_setup_entry(
 ) -> None:
     """Set up ECL110 sensor entities from a config entry."""
 
-    del hass  # The coordinator is owned by entry.runtime_data.
-
     coordinator = _coordinator_from_entry(entry)
     application = _configured_application(entry)
+    # desired_s3 used to be created disabled. Enable that default-off row so
+    # existing installations can graph it. A row the user disabled stays off.
+    _enable_if_integration_disabled(hass, entry, "desired_s3")
 
     async_add_entities(
-        Ecl110Sensor(
-            coordinator=coordinator,
-            entry=entry,
-            description=description,
-        )
-        for description in SENSOR_DESCRIPTIONS
-        if description.register.supports_application(application)
+        [
+            *(
+                Ecl110Sensor(
+                    coordinator=coordinator,
+                    entry=entry,
+                    description=description,
+                )
+                for description in SENSOR_DESCRIPTIONS
+                if description.register.supports_application(application)
+            ),
+            Ecl110ValvePositionSensor(coordinator=coordinator, entry=entry),
+        ]
     )
+
+
+def _enable_if_integration_disabled(
+    hass: HomeAssistant,
+    entry: ConfigEntry[Any],
+    key: str,
+) -> None:
+    """Clear disabled_by integration for one sensor unique id."""
+
+    registry = er.async_get(hass)
+    unique_id = f"{entry.unique_id or entry.entry_id}_{key}"
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+    if entity_id is None:
+        return
+    current = registry.async_get(entity_id)
+    if (
+        current is None
+        or current.disabled_by is not er.RegistryEntryDisabler.INTEGRATION
+    ):
+        return
+    registry.async_update_entity(entity_id, disabled_by=None)
 
 
 class Ecl110Sensor(
