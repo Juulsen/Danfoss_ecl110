@@ -10,6 +10,11 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.6.7] - 2026-12-09
+
+- The startup version line no longer reads `manifest.json` in the event loop. The version comes from `async_get_integration`, which is what Home Assistant already loaded. Diagnostics use the same value. The previous `read_text` logged "Detected blocking call to read_text … manifest.json".
+- Setup removes `update` entities that belong to this config entry and have no current description, including a leftover `update.danfoss_ecl_modbus_update`. Rows owned by another config entry are left in place. Removed entity ids are logged. The dashboard card is unchanged, so the resource URL stays `?v=0.6.4`.
+
 ## [0.6.6] - 2026-12-09
 
 - The 5 s valve-output loop is cancelled when Home Assistant fires `homeassistant_stop`, and again when the config entry unloads. Entry background tasks are only cancelled at unload, which is after the final-write shutdown stage, so v0.6.5 still logged that `_async_fast_poll_loop` was running. `CancelledError` is re-raised and is not caught by `except Exception`. Startup logs `Danfoss ECL110 Modbus` plus the manifest version at warning, and diagnostics include the same version. The dashboard card is unchanged, so the resource URL stays `?v=0.6.4`.

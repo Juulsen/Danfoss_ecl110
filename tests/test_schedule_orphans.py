@@ -22,10 +22,11 @@ def module(name, **values):
 
 
 class RegistryEntry:
-    def __init__(self, entity_id, unique_id, domain):
+    def __init__(self, entity_id, unique_id, domain, config_entry_id="entry"):
         self.entity_id = entity_id
         self.unique_id = unique_id
         self.domain = domain
+        self.config_entry_id = config_entry_id
 
 
 class Registry:
@@ -124,6 +125,42 @@ class ScheduleOrphanTests(unittest.TestCase):
         remaining = {item.entity_id for item in registry.entries}
         self.assertIn("select.teknikrum_ecl_comfort_110_modbus_operating_mode", remaining)
         self.assertIn("sensor.teknikrum_schedule_note", remaining)
+
+    def test_removes_only_this_entrys_orphaned_update_entities(self):
+        global registry
+        registry = Registry(
+            [
+                RegistryEntry(
+                    "update.danfoss_ecl_modbus_update",
+                    "old_update",
+                    "update",
+                    config_entry_id="entry",
+                ),
+                RegistryEntry(
+                    "update.other_device_update",
+                    "other_update",
+                    "update",
+                    config_entry_id="other",
+                ),
+                RegistryEntry(
+                    "sensor.teknikrum_ecl_comfort_110_modbus_temperature_s3",
+                    "entry_temperature_s3",
+                    "sensor",
+                    config_entry_id="entry",
+                ),
+            ]
+        )
+        entry = types.SimpleNamespace(entry_id="entry", data={})
+        with self.assertLogs(select._LOGGER, level="WARNING") as caught:
+            select._async_remove_orphaned_update_entities(None, entry)
+        self.assertEqual(registry.removed, ["update.danfoss_ecl_modbus_update"])
+        self.assertIn("update.danfoss_ecl_modbus_update", caught.output[0])
+        remaining = {item.entity_id for item in registry.entries}
+        self.assertIn("update.other_device_update", remaining)
+        self.assertIn(
+            "sensor.teknikrum_ecl_comfort_110_modbus_temperature_s3",
+            remaining,
+        )
 
 
 if __name__ == "__main__":

@@ -6,9 +6,7 @@ from collections.abc import Iterable, Mapping
 import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
-import json
 import logging
-from pathlib import Path
 from time import monotonic
 from typing import Any, Final
 
@@ -42,17 +40,22 @@ from .valve_estimate import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def integration_version() -> str:
-    """Return the version from manifest.json."""
+async def async_integration_version(hass: HomeAssistant) -> str:
+    """Return the version Home Assistant already loaded for this integration."""
 
-    manifest = Path(__file__).parent / "manifest.json"
-    return str(json.loads(manifest.read_text(encoding="utf-8"))["version"])
+    from homeassistant.loader import async_get_integration
+
+    integration = await async_get_integration(hass, DOMAIN)
+    return str(integration.version)
 
 
-def log_integration_version() -> None:
+async def async_log_integration_version(hass: HomeAssistant) -> None:
     """Log the version once at warning so a WARNING-only log still shows it."""
 
-    _LOGGER.warning("Danfoss ECL110 Modbus %s", integration_version())
+    _LOGGER.warning(
+        "Danfoss ECL110 Modbus %s",
+        await async_integration_version(hass),
+    )
 
 CoordinatorData = dict[str, Any]
 _SENSOR_REGISTERS_BY_KEY: Final = {

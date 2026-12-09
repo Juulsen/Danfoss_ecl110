@@ -52,6 +52,34 @@ def _async_remove_orphaned_schedule_selects(
         )
 
 
+def _async_remove_orphaned_update_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry[Any],
+) -> None:
+    """Remove update entities this config entry no longer describes.
+
+    Only rows returned for this entry are considered, and a row whose
+    config_entry_id points somewhere else is left alone.
+    """
+
+    registry = er.async_get(hass)
+    removed: list[str] = []
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        owner = getattr(entity, "config_entry_id", None)
+        if owner is not None and owner != entry.entry_id:
+            continue
+        if entity.domain != "update":
+            continue
+        registry.async_remove(entity.entity_id)
+        removed.append(entity.entity_id)
+    if removed:
+        _LOGGER.warning(
+            "Removed %s orphaned update entities with no current description: %s",
+            len(removed),
+            ", ".join(removed),
+        )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry[Any],
@@ -72,6 +100,7 @@ async def async_setup_entry(
     )
     if not schedule_enabled:
         _async_remove_orphaned_schedule_selects(hass, entry)
+    _async_remove_orphaned_update_entities(hass, entry)
 
 
 class Ecl110Select(Ecl110WritableEntity, SelectEntity):

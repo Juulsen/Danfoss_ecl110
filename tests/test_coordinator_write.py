@@ -313,13 +313,27 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
             co.Ecl110DataUpdateCoordinator._async_on_homeassistant_stop,
         )
 
-    def test_startup_logs_manifest_version_at_warning(self):
-        import json
-        version=json.loads((ROOT/'manifest.json').read_text())['version']
-        self.assertEqual(co.integration_version(), version)
+    async def test_version_comes_from_the_integration_loader(self):
+        source=(ROOT/'coordinator.py').read_text()
+        self.assertNotIn('read_text', source)
+
+        class Integration:
+            version='9.9.9'
+
+        async def getter(hass, domain):
+            self.assertIs(hass, sentinel)
+            self.assertEqual(domain, 'danfoss_ecl110_modbus')
+            return Integration()
+
+        loader=types.ModuleType('homeassistant.loader')
+        loader.async_get_integration=getter
+        sys.modules['homeassistant.loader']=loader
+        sentinel=object()
         with self.assertLogs(co._LOGGER, level='WARNING') as caught:
-            co.log_integration_version()
-        self.assertIn(version, caught.output[0])
+            version=await co.async_integration_version(sentinel)
+            await co.async_log_integration_version(sentinel)
+        self.assertEqual(version, '9.9.9')
+        self.assertIn('9.9.9', caught.output[0])
 
     def test_fast_poll_stays_off_when_scan_is_already_five_seconds(self):
         c=coordinator()
