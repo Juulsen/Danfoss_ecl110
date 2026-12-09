@@ -31,7 +31,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
-from .coordinator import Ecl110DataUpdateCoordinator
+from .coordinator import Ecl110DataUpdateCoordinator, log_integration_version
 from .modbus_client import Ecl110ModbusClient
 from .plant import ENABLEABLE_REGISTER_KEYS, normalize_plant
 
@@ -53,6 +53,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Set up the integration namespace."""
 
     del config
+    log_integration_version()
     await hass.http.async_register_static_paths([
         StaticPathConfig("/ecl110-static", str(Path(__file__).parent / "frontend"), False)
     ])

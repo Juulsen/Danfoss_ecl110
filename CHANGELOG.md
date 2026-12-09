@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.6.6] - 2026-12-09
+
+- The 5 s valve-output loop is cancelled when Home Assistant fires `homeassistant_stop`, and again when the config entry unloads. Entry background tasks are only cancelled at unload, which is after the final-write shutdown stage, so v0.6.5 still logged that `_async_fast_poll_loop` was running. `CancelledError` is re-raised and is not caught by `except Exception`. Startup logs `Danfoss ECL110 Modbus` plus the manifest version at warning, and diagnostics include the same version. The dashboard card is unchanged, so the resource URL stays `?v=0.6.4`.
+
 ## [0.6.5] - 2026-12-08
 
 - The 5 s valve-output poll no longer blocks startup or the full scan. It is started with `entry.async_create_background_task` after the first refresh and cancelled on unload. `hass.async_create_task` made bootstrap wait on `_async_fast_poll_loop` until the startup timeout. The poll also no longer calls `async_set_updated_data` or replaces `coordinator.data`: it writes only registers 4100 and 4101 into the current register map. Replacing the map, or restarting the 15 s interval on every 5 s sample, left diagnostics with `last_update_success` true but `register_keys` limited to S1–S4 plus the two valve outputs. A failed fast poll logs a warning once per failure streak. The dashboard card is unchanged, so the resource URL stays `?v=0.6.4`.

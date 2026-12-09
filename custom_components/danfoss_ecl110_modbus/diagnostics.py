@@ -10,6 +10,7 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from .coordinator import integration_version
 from .entity import coordinator_from_entry
 
 TO_REDACT = {CONF_HOST}
@@ -54,6 +55,7 @@ async def async_get_config_entry_diagnostics(
         for item in er.async_entries_for_config_entry(registry, entry.entry_id)
     ]
     return {
+        "version": integration_version(),
         "entry": {
             "title": _redact_host_text(entry.title or "", host),
             "data": async_redact_data(dict(entry.data), TO_REDACT),

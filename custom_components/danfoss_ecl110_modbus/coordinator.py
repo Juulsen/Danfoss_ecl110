@@ -6,12 +6,15 @@ from collections.abc import Iterable, Mapping
 import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
+import json
 import logging
+from pathlib import Path
 from time import monotonic
 from typing import Any, Final
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -37,6 +40,19 @@ from .valve_estimate import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def integration_version() -> str:
+    """Return the version from manifest.json."""
+
+    manifest = Path(__file__).parent / "manifest.json"
+    return str(json.loads(manifest.read_text(encoding="utf-8"))["version"])
+
+
+def log_integration_version() -> None:
+    """Log the version once at warning so a WARNING-only log still shows it."""
+
+    _LOGGER.warning("Danfoss ECL110 Modbus %s", integration_version())
 
 CoordinatorData = dict[str, Any]
 _SENSOR_REGISTERS_BY_KEY: Final = {
@@ -129,6 +145,8 @@ class Ecl110DataUpdateCoordinator(
         self.client = client
         self._operation_lock = asyncio.Lock()
         self._fast_poll_task: asyncio.Task[None] | None = None
+        self._fast_poll_stopping = False
+        self._stop_unsub: Any = None
         self._valve_fast_poll_failure_logged = False
         self.application = (
             None
@@ -230,12 +248,38 @@ class Ecl110DataUpdateCoordinator(
         entry = self.config_entry
         if entry is None:
             return
+        self._fast_poll_stopping = False
+        self._listen_for_homeassistant_stop()
         self._fast_poll_task = entry.async_create_background_task(
             self.hass,
             self._async_fast_poll_loop(),
             name="ECL110 valve output poll",
             eager_start=False,
         )
+
+    def _listen_for_homeassistant_stop(self) -> None:
+        """Cancel the loop on HA stop, which is before the final-write stage.
+
+        Config-entry background tasks are cancelled when the entry unloads.
+        Unload runs after the final-write shutdown stage, so the loop was
+        still running when Home Assistant checked that stage.
+        """
+
+        if getattr(self, "_stop_unsub", None) is not None:
+            return
+        bus = getattr(self.hass, "bus", None)
+        if bus is None:
+            return
+        self._stop_unsub = bus.async_listen(
+            EVENT_HOMEASSISTANT_STOP,
+            self._async_on_homeassistant_stop,
+        )
+
+    async def _async_on_homeassistant_stop(self, event: Event | None) -> None:
+        """Stop the valve poll as soon as Home Assistant is stopping."""
+
+        del event
+        await self._async_cancel_fast_poll()
 
     def _valve_outputs_requested(self) -> bool:
         """Return whether an entity is subscribed to both valve outputs."""
@@ -254,16 +298,23 @@ class Ecl110DataUpdateCoordinator(
         return monotonic() - float(sample_at) < VALVE_FAST_POLL_MIN_GAP_S
 
     async def _async_fast_poll_loop(self) -> None:
-        """Read the two valve outputs between full scans."""
+        """Read the two valve outputs between full scans.
 
-        try:
-            while True:
+        ``CancelledError`` is not an ``Exception`` subclass. It is re-raised
+        so unload and Home Assistant stop actually end the task. A broad
+        ``except Exception`` around the sleep would leave the task running.
+        """
+
+        while not self._fast_poll_stopping:
+            try:
                 await asyncio.sleep(VALVE_FAST_POLL_SECONDS)
-                if not self._valve_outputs_requested() or self._valve_sample_is_fresh():
-                    continue
-                await self._async_sample_valve_outputs()
-        except asyncio.CancelledError:
-            raise
+            except asyncio.CancelledError:
+                raise
+            if self._fast_poll_stopping:
+                return
+            if not self._valve_outputs_requested() or self._valve_sample_is_fresh():
+                continue
+            await self._async_sample_valve_outputs()
 
     async def _async_sample_valve_outputs(self) -> None:
         """Read 4100/4101 and publish them without touching the full-scan timer."""
@@ -342,13 +393,30 @@ class Ecl110DataUpdateCoordinator(
         if "valve_open_signal" in raw_values and "valve_close_signal" in raw_values:
             data[VALVE_OUTPUT_SAMPLED_AT] = monotonic()
 
+    async def _async_cancel_fast_poll(self) -> None:
+        """Cancel the valve loop and wait until it has left the scheduler."""
+
+        self._fast_poll_stopping = True
+        unsub = getattr(self, "_stop_unsub", None)
+        if unsub is not None:
+            self._stop_unsub = None
+            unsub()
+        task = self._fast_poll_task
+        self._fast_poll_task = None
+        if task is None or task.done():
+            return
+        task.cancel()
+        if not isinstance(task, asyncio.Task) or task is asyncio.current_task():
+            return
+        try:
+            await task
+        except asyncio.CancelledError:
+            return
+
     async def async_shutdown(self) -> None:
         """Stop scheduled polls, then close the Modbus client."""
 
-        task = self._fast_poll_task
-        if task is not None:
-            task.cancel()
-            self._fast_poll_task = None
+        await self._async_cancel_fast_poll()
         await super().async_shutdown()
         await self.client.async_close()
 

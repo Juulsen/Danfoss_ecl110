@@ -19,6 +19,10 @@ for name in ['homeassistant','homeassistant.config_entries','homeassistant.core'
     sys.modules.setdefault(name,types.ModuleType(name))
 sys.modules['homeassistant.config_entries'].ConfigEntry=Generic
 sys.modules['homeassistant.core'].HomeAssistant=Generic
+sys.modules['homeassistant.core'].Event=object
+const_mod=types.ModuleType('homeassistant.const')
+const_mod.EVENT_HOMEASSISTANT_STOP='homeassistant_stop'
+sys.modules['homeassistant.const']=const_mod
 uc=sys.modules['homeassistant.helpers.update_coordinator'];uc.DataUpdateCoordinator=Generic;uc.UpdateFailed=type('UpdateFailed',(Exception,),{})
 from datetime import timedelta
 c=types.ModuleType(PREFIX+'.const')
@@ -237,6 +241,85 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cancelled, [True])
         self.assertIsNone(c._fast_poll_task)
         self.assertEqual(closed, [True])
+
+    async def test_homeassistant_stop_ends_the_fast_poll_loop(self):
+        c=coordinator()
+        c._fast_poll_stopping=False
+        c._valve_outputs_requested=lambda: False
+        old=co.VALVE_FAST_POLL_SECONDS
+        co.VALVE_FAST_POLL_SECONDS=30
+        task=asyncio.create_task(c._async_fast_poll_loop())
+        c._fast_poll_task=task
+        await asyncio.sleep(0)
+        self.assertFalse(task.done())
+        try:
+            await c._async_on_homeassistant_stop(None)
+            self.assertTrue(task.done())
+            self.assertTrue(task.cancelled())
+        finally:
+            co.VALVE_FAST_POLL_SECONDS=old
+            if not task.done():
+                task.cancel()
+
+    async def test_cancelled_fast_poll_does_not_keep_running(self):
+        c=coordinator()
+        c._fast_poll_stopping=False
+        c._valve_outputs_requested=lambda: False
+        old=co.VALVE_FAST_POLL_SECONDS
+        co.VALVE_FAST_POLL_SECONDS=30
+        task=asyncio.create_task(c._async_fast_poll_loop())
+        await asyncio.sleep(0)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(task.cancelled())
+        co.VALVE_FAST_POLL_SECONDS=old
+
+    def test_stop_listener_uses_homeassistant_stop(self):
+        c=coordinator()
+        c.update_interval=timedelta(seconds=15)
+        c._fast_poll_task=None
+        heard={}
+
+        class Bus:
+            def async_listen(self, event, callback):
+                heard['event']=event
+                heard['callback']=callback
+                return lambda: heard.setdefault('unsub', True)
+
+        class Hass:
+            bus=Bus()
+            def async_create_task(self, coro, *args, **kwargs):
+                coro.close()
+                raise AssertionError('hass.async_create_task blocks startup')
+
+        class Entry:
+            def async_create_background_task(self, hass, target, name, eager_start=True):
+                target.close()
+                class Task:
+                    def done(self):
+                        return False
+                    def cancel(self, *_args):
+                        return None
+                return Task()
+
+        c.hass=Hass()
+        c.config_entry=Entry()
+        c.start_valve_fast_poll()
+        self.assertEqual(heard['event'], 'homeassistant_stop')
+        self.assertIs(heard['callback'].__self__, c)
+        self.assertIs(
+            heard['callback'].__func__,
+            co.Ecl110DataUpdateCoordinator._async_on_homeassistant_stop,
+        )
+
+    def test_startup_logs_manifest_version_at_warning(self):
+        import json
+        version=json.loads((ROOT/'manifest.json').read_text())['version']
+        self.assertEqual(co.integration_version(), version)
+        with self.assertLogs(co._LOGGER, level='WARNING') as caught:
+            co.log_integration_version()
+        self.assertIn(version, caught.output[0])
 
     def test_fast_poll_stays_off_when_scan_is_already_five_seconds(self):
         c=coordinator()
