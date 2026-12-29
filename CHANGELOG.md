@@ -10,6 +10,18 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.7.0] - 2026-12-29
+
+- Ny tegning på fanen **Overblik** i samme stil som Nilan CTS602 0.7.0: et kabinet med brede farvede bånd for frem- og returløb, store temperaturkort, en ringmåler og værdikort.
+- Kortet har fået temavalget `theme: auto | light | dark`, også i den visuelle editor. `auto` er standard og følger Home Assistants mørke tilstand; `light` og `dark` låser temaet.
+- På skærme under 700 px vises et enklere mobillayout med store temperaturkort, en lille principskitse og grupperede rækker.
+- Alle fire udstyrskombinationer (veksler eller direkte tilslutning, 3-vejs eller 2-vejs ventil) tegnes hver for sig.
+- Nye værdier i tegningen: motorventil, afvigelse på fremløbet, returgrænse (når ventilestimatet er slået til) og antal alarmer. Kort med alarm markeres med rødt.
+- Statuslinjen under tegningen opdateres nu løbende.
+- Browsertesten `tests/test_card.cjs` er rettet (forældet etiket og manglende `show_room_temperature`) og dækker nu også tema, kontrast, udstyrsvarianter og alarmer.
+- De gamle SVG-filer i `frontend/art/` er fjernet. Tegningen genereres nu i `ecl110-art.js`.
+- Kortets resource-URL er nu `/ecl110-static/ecl110-card.js?v=0.7.0`. Ret den under **Indstillinger → Dashboards → Ressourcer**, og genindlæs browseren helt. Modbus- og Python-logikken er uændret.
+
 ## [0.6.7] - 2026-12-09
 
 - The startup version line no longer reads `manifest.json` in the event loop. The version comes from `async_get_integration`, which is what Home Assistant already loaded. Diagnostics use the same value. The previous `read_text` logged "Detected blocking call to read_text … manifest.json".

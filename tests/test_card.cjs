@@ -64,6 +64,7 @@ const {chromium}=require('playwright');const fs=require('fs');
  await page.getByText('Browseren tillader ikke lagring. Visningen virker nu, men gemmes ikke efter genindlæsning.',{exact:true}).waitFor();
  await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;localStorage.clear();});
  assert.equal(await page.evaluate(()=>window.calls.length),0);
+ await page.evaluate(()=>{const c=document.querySelector('ecl110-card');c.setConfig({type:'custom:ecl110-card',show_room_temperature:true});c.hass=window.fake;});
  await page.getByRole('button',{name:'Indstillinger',exact:true}).click();await page.getByText('Fremløb og varmekurve',{exact:true}).click();await page.getByRole('button',{name:'Info om Varmekurvens hældning'}).click();await page.locator('dialog').waitFor();await page.screenshot({path:'/tmp/ecl-help.png'});
  assert.equal(await page.getByText('Hvad betyder en ændring?',{exact:true}).count(),1);
  assert.equal(await page.locator('dialog details').getAttribute('open'),null);
@@ -73,15 +74,15 @@ const {chromium}=require('playwright');const fs=require('fs');
  assert.equal(await page.locator('dialog[open]').count(),1);
 await page.getByRole('button',{name:'Luk',exact:true}).click();
  await page.getByText('Rumregulering',{exact:true}).click();
- assert.equal(await page.getByLabel('Ønsket rumtemperatur',{exact:true}).inputValue(),'22');
- await page.getByLabel('Ønsket rumtemperatur',{exact:true}).fill('21');
- await page.getByLabel('Ønsket rumtemperatur',{exact:true}).press('Tab');
+ assert.equal(await page.getByLabel('Ønsket Rumtemperatur',{exact:true}).inputValue(),'22');
+ await page.getByLabel('Ønsket Rumtemperatur',{exact:true}).fill('21');
+ await page.getByLabel('Ønsket Rumtemperatur',{exact:true}).press('Tab');
  await page.getByText('Gemt og genlæst.',{exact:true}).waitFor();
  let roomCalls=await page.evaluate(()=>window.calls);
  assert.deepEqual(roomCalls.at(-1),['number','set_value',{entity_id:'number.ecl_desired_room_temperature',value:21}]);
  await page.evaluate(()=>{window.calls=[];});
  await page.getByText('Rumregulering',{exact:true}).click();
- await page.getByRole('button',{name:'Info om Ønsket rumtemperatur',exact:true}).click();
+ await page.getByRole('button',{name:'Info om Ønsket Rumtemperatur',exact:true}).click();
  await page.getByText('Den rumtemperatur regulatoren forsøger at holde, når rumføleren bruges.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Luk',exact:true}).click();
  assert.equal(await page.evaluate(()=>window.calls.length),0);
@@ -116,6 +117,87 @@ await page.getByRole('button',{name:'Luk',exact:true}).click();
  await page.setViewportSize({width:1100,height:900});
  await page.addStyleTag({content:'ecl110-card{max-width:320px}'});
  assert.equal(await page.locator('.overview-controls').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+ // Overview drawing: theme, equipment variants, in-place patching, history taps, alarms and admin-only saving.
+ await page.setViewportSize({width:1224,height:900});
+ await page.evaluate(()=>{
+  localStorage.clear();document.querySelector('ecl110-card').remove();
+  document.head.insertAdjacentHTML('beforeend','<style>body{padding:12px;margin:0}ecl110-card{display:block;max-width:none !important;width:1200px;margin:0}</style>');
+  const states={};const put=(key,state,domain='sensor')=>{states[domain+'.ecl_'+key]={state:String(state),attributes:{ecl_device:'art',ecl_application:'130',register_key:key,unit_of_measurement:key.startsWith('temperature')||key==='return_temperature_limit'?'°C':''}}};
+  [4.2,21.4,41.6,31.2].forEach((t,i)=>put('temperature_s'+(i+1),t));
+  put('desired_s3',42);put('return_temperature_limit',40,'number');put('pump_state','on','binary_sensor');put('valve_open_signal','off','binary_sensor');put('valve_close_signal','off','binary_sensor');
+  window.more=[];document.addEventListener('hass-more-info',event=>window.more.push(event.detail.entityId));
+  window.ws=[];window.art={user:{id:'art',is_admin:true},language:'da',states,themes:{darkMode:false},formatEntityState:s=>s.state,callService:async()=>{throw new Error('the overview drawing must not write');},callWS:async message=>{window.ws.push(message.type);return message.type==='config/entity_registry/get'?{config_entry_id:'art'}:{};}};
+  window.next=(key,state,domain='sensor')=>{const id=domain+'.ecl_'+key;window.art.states={...window.art.states,[id]:{...window.art.states[id],state:String(state)}};document.querySelector('ecl110-card').hass={...window.art};};
+  const card=document.createElement('ecl110-card');document.body.append(card);card.setConfig({type:'custom:ecl110-card'});card.hass=window.art;
+ });
+ const svg=page.locator('.ecl-stack svg');
+ await page.locator('.ecl-stack svg[viewBox="0 0 1200 600"]').waitFor();
+ const theme=()=>page.evaluate(()=>document.querySelector('ecl110-card').dataset.hmi);
+ assert.equal(await theme(),'light');
+ await page.evaluate(()=>{window.kept=document.querySelector('ecl110-card').shadowRoot.querySelector('.ecl-stack svg');window.art.themes={darkMode:true};document.querySelector('ecl110-card').hass={...window.art};});
+ assert.equal(await theme(),'dark');
+ assert.equal(await page.evaluate(()=>window.kept.isConnected),true);
+ // WCAG: every text in the drawing reaches 7:1 against its card in both themes, also while alarmed.
+ const contrast=()=>page.evaluate(()=>{
+  const root=document.querySelector('ecl110-card').shadowRoot.querySelector('.ecl-stack svg');
+  const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
+  const lum=value=>{const [r,g,b]=rgb(value).map(c=>{c/=255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4;});return 0.2126*r+0.7152*g+0.0722*b;};
+  const surfaces=[...root.querySelectorAll('rect.nd-card,rect.nd-well,rect.nd-flag,rect.nd-bg,rect.nd-case,circle.nd-ring-bg,rect.nd-core-box')];
+  let worst=99;
+  for(const text of root.querySelectorAll('text')){
+   if(text.classList.contains('nd-motor'))continue;
+   const box=text.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+   let back=null;
+   for(const node of surfaces){
+    const r=node.getBoundingClientRect();const fill=getComputedStyle(node).fill;
+    if(x<r.left||x>r.right||y<r.top||y>r.bottom||fill==='none')continue;
+    // The cabinet is a gradient; test against both ends.
+    back=node.classList.contains('nd-case')?['--metal1','--metal2'].map(name=>{const probe=document.createElement('i');probe.style.color=getComputedStyle(root).getPropertyValue(name);root.parentElement.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}):[fill];
+   }
+   for(const color of back){const a=lum(getComputedStyle(text).fill),b=lum(color);worst=Math.min(worst,(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05));}
+  }
+  return worst;
+ });
+ assert.ok(await contrast()>=7,'dark contrast '+await contrast());
+ await page.evaluate(()=>{window.next('temperature_s4',47.8);window.next('temperature_s1','unavailable');});
+ assert.equal(await page.locator('.ecl-stack [data-group="val-s5"]').getAttribute('data-alarm'),'on');
+ assert.equal(await page.locator('.ecl-stack [data-group="val-s1"]').getAttribute('data-alarm'),'on');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-alarm"]').textContent(),'2');
+ assert.ok(await contrast()>=7,'dark alarm contrast '+await contrast());
+ await page.evaluate(()=>{window.art.themes={darkMode:false};document.querySelector('ecl110-card').hass={...window.art};});
+ assert.ok(await contrast()>=7,'light alarm contrast '+await contrast());
+ await page.evaluate(()=>{window.next('temperature_s4',31.2);window.next('temperature_s1',5.5);window.next('pump_state','off','binary_sensor');window.next('valve_close_signal','on','binary_sensor');});
+ assert.ok(await contrast()>=7,'light contrast '+await contrast());
+ assert.equal(await page.evaluate(()=>window.kept.isConnected),true);
+ assert.equal(await page.locator('.ecl-stack [data-live="val-s1"]').textContent(),'5,5 °C');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-alarm"]').textContent(),'Ingen');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-motor"]').textContent(),'Lukker');
+ assert.equal(await page.locator('.ecl-stack [data-group="val-motor"]').first().getAttribute('data-state'),'closing');
+ assert.equal(await page.locator('.ecl-stack [data-group="val-pumpe"]').first().getAttribute('data-state'),'off');
+ assert.ok((await page.locator('.chips').textContent()).includes('P1 stopper'));
+ assert.equal(await page.locator('.ecl-stack .ecl-rotor').first().evaluate(node=>getComputedStyle(node).animationName),'none');
+ await page.evaluate(()=>window.next('pump_state','on','binary_sensor'));
+ assert.equal(await page.locator('.ecl-stack .ecl-rotor').first().evaluate(node=>getComputedStyle(node).animationName),'eclspin');
+ assert.equal(await page.locator('.ecl-stack .ecl-flow').first().evaluate(node=>getComputedStyle(node).animationName),'eclchev');
+ await page.locator('.ecl-stack [data-group="val-s3"] rect').first().click();
+ assert.deepEqual(await page.evaluate(()=>window.more),['sensor.ecl_temperature_s3']);
+ // Equipment is drawing-only, saved over the websocket and redrawn for every combination.
+ for(const [connection,valve] of [['veksler','2vejs'],['direkte','2vejs'],['direkte','3vejs'],['veksler','3vejs']]){
+  await page.getByRole('button',{name:'Indstillinger',exact:true}).click();
+  await page.getByLabel('Tilslutning',{exact:true}).selectOption(connection);
+  await page.getByText('Udstyr gemt. Tegningen er opdateret, og der er ikke skrevet til ECL110.',{exact:true}).waitFor();
+  await page.getByLabel('Ventil',{exact:true}).selectOption(valve);
+  await page.getByRole('button',{name:'Overblik',exact:true}).click();
+  assert.equal(await svg.getAttribute('data-connection'),connection);
+  assert.equal(await svg.getAttribute('data-valve-kind'),valve);
+ }
+ assert.ok((await page.evaluate(()=>window.ws)).includes('danfoss_ecl110_modbus/plant/set'));
+ await page.evaluate(()=>{window.art.user={id:'viewer',is_admin:false};const card=document.querySelector('ecl110-card');card.hass={...window.art};card.render();});
+ assert.equal(await page.getByRole('button',{name:'Indstillinger',exact:true}).count(),0);
+ await page.addStyleTag({content:'ecl110-card{width:390px}'});
+ await page.locator('.ecl-stack svg[viewBox="0 0 400 822"]').waitFor();
+ assert.ok(await contrast()>=7,'mobile contrast '+await contrast());
+ assert.ok(await page.evaluate(()=>document.querySelector('ecl110-card').scrollWidth<=390));
  const help=JSON.parse(fs.readFileSync(root+'help.json','utf8'));
  assert.equal(Object.keys(help).length,45);
  for(const entry of Object.values(help)){
@@ -126,5 +208,5 @@ await page.getByRole('button',{name:'Luk',exact:true}).click();
      assert.ok(!/PDF|manual|Danfoss|page[s]? [0-9]|side[r]? [0-9]/i.test(visible));
    }
  }
- if(errors.length)throw Error(errors.join('\n'));console.log('PASS: overview persistence/isolation/cancel, live updates, zero overview writes, storage failure, DA/EN help, responsive layouts, staged schedule, profile confirmation');await browser.close();
+ if(errors.length)throw Error(errors.join('\n'));console.log('PASS: overview persistence/isolation/cancel, live updates, zero overview writes, storage failure, DA/EN help, responsive layouts, staged schedule, profile confirmation, drawing theme/contrast/variants/patching/taps/alarms');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -168,5 +168,5 @@
     }).filter(Boolean);
     return { time: target, rows };
   }
-  root.Ecl110Chart = { flowAt, heatCurve, history, nearest, color: (id) => COLORS[id] || '#9aa6b5' };
+  root.Ecl110Chart = { flowAt, heatCurve, history, nearest, color: (id) => `var(--ecl-${String(id).replace('temperature_', '')}, ${COLORS[id] || '#9aa6b5'})` };
 })(typeof globalThis === 'undefined' ? window : globalThis);

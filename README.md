@@ -70,7 +70,7 @@ The integration is in the [HACS default list](https://github.com/hacs/default). 
 
 Existing config entries and entity IDs are kept. Use **Reconfigure** on the integration to change host, application, or options.
 
-After upgrading to **0.6.4** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser. The valve drawing reads **Ventilstilling (estimat)**. That sensor stays unknown until the actuator has run one full travel time in one direction, and it is not a measured position.
+After upgrading to **0.7.0** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser. The valve drawing reads **Ventilstilling (estimat)**. That sensor stays unknown until the actuator has run one full travel time in one direction, and it is not a measured position.
 
 ## Configuration
 
@@ -136,7 +136,7 @@ Changing the target alone does not change mode or the weekly schedule. Flow or r
 1. **Settings → Dashboards → Resources → Add resource** — type **JavaScript module**:
 
    ```text
-   /ecl110-static/ecl110-card.js?v=0.6.4
+   /ecl110-static/ecl110-card.js?v=0.7.0
    ```
 
 2. Add a manual card:
@@ -152,6 +152,8 @@ type: custom:ecl110-card
 entity: sensor.REPLACE_WITH_YOUR_ECL110_S1_ENTITY
 language: da
 ```
+
+The card follows Home Assistant's light or dark mode (`theme: auto`, the default). Set `theme: light` or `theme: dark` to lock it, in YAML or in the visual editor. Below 700 px card width the overview switches to a separate, simpler mobile layout.
 
 Use the **visual card editor** for fields, order, layout (tiles / list / focus), size, history window (**Historik (timer)**: 1, 6, 12 or 24, default 24), history refresh (**Opdater historik (sekunder)**, default 60), and custom display names. Names apply to this card only. The card fills the width Home Assistant gives it.
 
@@ -254,7 +256,7 @@ Definitions live in [`registers.py`](custom_components/danfoss_ecl110_modbus/reg
 | **Modbus error from ECL** | Correct slave ID, no duplicate masters, increase **request delay** or **timeout** |
 | **Entities unavailable** | Scan interval, gateway logs, pymodbus errors in the Home Assistant log |
 | **Climate shows no current temp** | S2 not wired or disabled; setpoint control can still work |
-| **Card blank or old UI** | Correct resource URL with `?v=0.6.4`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
+| **Card blank or old UI** | Correct resource URL with `?v=0.7.0`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
 | **Trend shows a few seconds or 1970** | Upgrade to 0.6.2 or newer so history timestamps are read as Unix seconds |
 | **Control disabled in card** | Entity disabled on device page; enable after wizard prompt |
 
