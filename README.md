@@ -6,7 +6,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/Juulsen/Danfoss_ecl110)](https://github.com/Juulsen/Danfoss_ecl110/releases/latest)
 [![Validation](https://img.shields.io/github/actions/workflow/status/Juulsen/Danfoss_ecl110/validate.yaml?branch=main&label=HACS%20%2B%20Hassfest%20%2B%20tests)](https://github.com/Juulsen/Danfoss_ecl110/actions/workflows/validate.yaml)
-[![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.6.0%2B-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home_Assistant-2026.11.0%2B-18BCF2?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://github.com/hacs/default)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Juulsen&repository=Danfoss_ecl110&category=integration)
 [![Local Modbus TCP](https://img.shields.io/badge/Connection-Local_Modbus_TCP-00897B)](#requirements-and-hardware)
@@ -32,7 +32,7 @@ Direct serial Modbus RTU from Home Assistant is **not** implemented yet (TCP gat
 
 | Requirement | Details |
 | --- | --- |
-| Home Assistant | **2026.6.0 or newer** |
+| Home Assistant | **2026.11.0 or newer** |
 | Controller | Danfoss **ECL Comfort 110** with Modbus enabled |
 | Network path | **Modbus TCP gateway** on the same LAN as Home Assistant, wired to the ECL **RS485** bus |
 | Connection settings | Gateway host or IP, TCP port (usually **502**), and the ECL **Modbus slave ID** on the bus (**default 5** in the setup flow; change it if your controller uses another address) |
@@ -70,7 +70,7 @@ The integration is in the [HACS default list](https://github.com/hacs/default). 
 
 Existing config entries and entity IDs are kept. Use **Reconfigure** on the integration to change host, application, or options.
 
-After upgrading to **0.7.0** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser. The valve drawing reads **Ventilstilling (estimat)**. That sensor stays unknown until the actuator has run one full travel time in one direction, and it is not a measured position.
+After upgrading to **0.7.1** or newer: set the dashboard resource URL below, keep **only one** Danfoss ECL110 dashboard JavaScript resource, restart Home Assistant once, and hard-refresh the browser. The valve drawing reads **Ventilstilling (estimat)**. That sensor stays unknown until the actuator has run one full travel time in one direction, and it is not a measured position.
 
 ## Configuration
 
@@ -136,7 +136,7 @@ Changing the target alone does not change mode or the weekly schedule. Flow or r
 1. **Settings → Dashboards → Resources → Add resource** — type **JavaScript module**:
 
    ```text
-   /ecl110-static/ecl110-card.js?v=0.7.0
+   /ecl110-static/ecl110-card.js?v=0.7.1
    ```
 
 2. Add a manual card:
@@ -256,7 +256,7 @@ Definitions live in [`registers.py`](custom_components/danfoss_ecl110_modbus/reg
 | **Modbus error from ECL** | Correct slave ID, no duplicate masters, increase **request delay** or **timeout** |
 | **Entities unavailable** | Scan interval, gateway logs, pymodbus errors in the Home Assistant log |
 | **Climate shows no current temp** | S2 not wired or disabled; setpoint control can still work |
-| **Card blank or old UI** | Correct resource URL with `?v=0.7.0`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
+| **Card blank or old UI** | Correct resource URL with `?v=0.7.1`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
 | **Trend shows a few seconds or 1970** | Upgrade to 0.6.2 or newer so history timestamps are read as Unix seconds |
 | **Control disabled in card** | Entity disabled on device page; enable after wizard prompt |
 

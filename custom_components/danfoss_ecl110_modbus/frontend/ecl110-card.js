@@ -1,5 +1,5 @@
 /* ECL110 dashboard by Juulsen. No external card or CDN dependencies. */
-const ECL_VERSION = '0.7.0';
+const ECL_VERSION = '0.7.1';
 async function eclLoadLibs(){
   if(globalThis.Ecl110Plant&&globalThis.Ecl110Diagram&&globalThis.Ecl110Chart&&globalThis.Ecl110Wizard&&globalThis.Ecl110Art)return;
   for(const file of ['ecl110-plant.js','ecl110-diagram.js','ecl110-chart.js','ecl110-wizard.js','ecl110-art.js']){
@@ -118,7 +118,7 @@ const minutes = t => { const [h,m]=t.split(':').map(Number); return h*60+m; };
 class Ecl110Card extends HTMLElement {
   static getConfigElement(){return document.createElement('ecl110-card-editor');}
   static getStubConfig(){return {theme:'auto',overview:{fields:[...ECL_DEFAULT_FIELDS],layout:'tiles',size:'normal'}};}
-  constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.pending=new Map();this.busy=false;this.message='';}
+  constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.pending=new Map();this.busy=false;this.message='';this._known=new Map();}
   connectedCallback(){
     this._onVisible=()=>{if(document.visibilityState==='visible')this.ensureHistory(true);};
     document.addEventListener?.('visibilitychange',this._onVisible);
@@ -176,8 +176,11 @@ class Ecl110Card extends HTMLElement {
     this._hass=hass;
     if(this._built&&this.hmiTheme()!==this.dataset?.hmi)this.applyTheme();
     if(!this._askedPlant){this._askedPlant=true;this.loadPlant();}
+    if(!this._askedRegistry){this._askedRegistry=true;this.loadRegistry();}
+    this.rememberEntities();
     if(!this.catalog)return;
-    const interactive=this.shadowRoot.activeElement||this.shadowRoot.querySelector('dialog[open]')||this.busy||this.pending.size||this.overviewDraft;
+    this.syncCurveDraft();
+    const interactive=this.shadowRoot.activeElement||this.shadowRoot.querySelector('dialog[open]')||this.busy||this.overviewDraft;
     if(!this._built){this.render();this.noteLiveSample();return;}
     if(interactive){this.patchArt();this.patchChips();this.refreshOverview();this.noteLiveSample();return;}
     if(this._viewSig!==this.viewSig())this.render();
@@ -195,7 +198,12 @@ class Ecl110Card extends HTMLElement {
   cardPortrait(){return this._portrait===true;}
   viewSig(){
     const plant=this.resolvedPlant();
-    return [this.tab,this.viewMode(),this.cardPortrait(),plant.connection,plant.valve,!!plant.estimate_valve,this.message,this.busy,this.overviewDraft?1:0].join('|');
+    const displayed=this.entities().filter(([id,s])=>{
+      if(this.tab&&this.tab!==0&&this.tab!=='overview')return true;
+      const key=s.attributes.register_key||'';
+      return /^(number|select|switch)\./.test(id)||key==='desired_mode'||key==='parallel_displacement'||key==='boost';
+    }).map(([id,s])=>id+'='+s.state).sort().join(',');
+    return [this.tab,this.viewMode(),this.cardPortrait(),plant.connection,plant.valve,!!plant.estimate_valve,this.message,this.busy,this.overviewDraft?1:0,displayed].join('|');
   }
   tr(da,en){return (this.config?.language||this._hass?.language||'en').startsWith('da')?da:en;}
   hmiTheme(){
@@ -208,11 +216,81 @@ class Ecl110Card extends HTMLElement {
   applyTheme(){if(this.dataset)this.dataset.hmi=this.hmiTheme();}
   lang(){return this.tr('da','en');}
   button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.disabled=this.busy;b.onclick=fn;return b;}
+  catalogKeys(){
+    const keys=new Set((this.catalog||[]).map(item=>item.key));
+    for(const key of ['valve_position_estimate','desired_s2','desired_s3','temperature_s1','temperature_s2','temperature_s3','temperature_s4'])keys.add(key);
+    return [...keys].sort((a,b)=>b.length-a.length);
+  }
+  registerKeyFromUniqueId(unique){
+    if(!unique)return null;
+    let rest=String(unique);
+    for(const suffix of ['_climate','_binary','_number','_select','_switch','_sensor']){
+      if(rest.endsWith(suffix)){rest=rest.slice(0,-suffix.length);break;}
+    }
+    for(const key of this.catalogKeys())if(rest.endsWith('_'+key)||rest===key)return key;
+    return null;
+  }
+  rememberEntities(){
+    if(!this._known)this._known=new Map();
+    const states=this._hass?.states||{};
+    for(const [id,state] of Object.entries(states)){
+      const attrs=state?.attributes||{};
+      if(attrs.ecl_device&&attrs.register_key)this._known.set(id,{ecl_device:attrs.ecl_device,register_key:attrs.register_key,ecl_application:attrs.ecl_application});
+    }
+    const registry=this._hass?.entities||{};
+    for(const [id,entry] of Object.entries(registry)){
+      if(entry?.platform&&entry.platform!=='danfoss_ecl110_modbus')continue;
+      if(entry?.platform!=='danfoss_ecl110_modbus'&&!this._known.has(id))continue;
+      const unique=entry?.unique_id||this._registryIds?.get(id)?.unique_id;
+      const key=this.registerKeyFromUniqueId(unique);
+      const device=entry?.config_entry_id||this._registryIds?.get(id)?.config_entry_id||this._known.get(id)?.ecl_device;
+      if(!key&&!device)continue;
+      const previous=this._known.get(id)||{};
+      this._known.set(id,{ecl_device:previous.ecl_device||device,register_key:previous.register_key||key,ecl_application:previous.ecl_application||states[id]?.attributes?.ecl_application});
+    }
+    if(this._registryIds){
+      for(const [id,row] of this._registryIds){
+        if(row.platform&&row.platform!=='danfoss_ecl110_modbus')continue;
+        const key=this.registerKeyFromUniqueId(row.unique_id);
+        const previous=this._known.get(id)||{};
+        this._known.set(id,{ecl_device:previous.ecl_device||row.config_entry_id,register_key:previous.register_key||key,ecl_application:previous.ecl_application});
+      }
+    }
+  }
+  metaFor(id,state){
+    const attrs=state?.attributes||{};
+    const cached=this._known?.get(id)||{};
+    return {ecl_device:attrs.ecl_device||cached.ecl_device,register_key:attrs.register_key||cached.register_key,ecl_application:attrs.ecl_application||cached.ecl_application};
+  }
+  entityState(id){
+    const state=this._hass?.states?.[id];
+    if(!state)return null;
+    const meta=this.metaFor(id,state);
+    return {...state,attributes:{...state.attributes,...meta}};
+  }
+  async loadRegistry(){
+    if(!this._hass?.callWS)return;
+    try{
+      const rows=await this._hass.callWS({type:'config/entity_registry/list'});
+      this._registryIds=new Map((Array.isArray(rows)?rows:[]).filter(row=>row.platform==='danfoss_ecl110_modbus').map(row=>[row.entity_id,row]));
+      this.rememberEntities();
+      if(this.catalog&&this._built&&!this.shadowRoot.activeElement)this.render();
+    }catch{}
+  }
   entities(){
-    const all=Object.entries(this._hass?.states||{}).filter(([,s])=>s.attributes.ecl_device);
-    const anchor=this._hass?.states[this.config?.entity];
-    const ids=[...new Set(all.map(([,s])=>s.attributes.ecl_device))];
-    const device=anchor?.attributes.ecl_device||this.config?.device|| (ids.length===1?ids[0]:null);
+    this.rememberEntities();
+    const states=this._hass?.states||{};
+    const ids=new Set([...this._known.keys()]);
+    for(const [id,state] of Object.entries(states))if(state?.attributes?.ecl_device)ids.add(id);
+    for(const [id,entry] of Object.entries(this._hass?.entities||{}))if(entry?.platform==='danfoss_ecl110_modbus')ids.add(id);
+    const all=[];
+    for(const id of ids){
+      const state=this.entityState(id);
+      if(state?.attributes?.ecl_device&&state.attributes.register_key)all.push([id,state]);
+    }
+    const anchor=this.config?.entity?this.entityState(this.config.entity):null;
+    const devices=[...new Set(all.map(([,s])=>s.attributes.ecl_device))];
+    const device=anchor?.attributes.ecl_device||this.config?.device||(devices.length===1?devices[0]:null);
     return all.filter(([,s])=>device&&s.attributes.ecl_device===device);
   }
   find(key,writable=true){return this.entities().find(([id,s])=>s.attributes.register_key===key&&(!writable||/^(number|select|switch)\./.test(id)));}
@@ -255,7 +333,7 @@ class Ecl110Card extends HTMLElement {
     if(this.isAdmin())tabs.push(['settings',this.tr('Indstillinger','Settings')],['suggest',this.tr('Forslag','Suggestions')]);
     if(!tabs.some(([key])=>key===this.tab))this.tab='overview';
     for(const [key,label] of tabs){
-      const button=this.button('',()=>{this.tab=key;this.render();},key===this.tab?'active':'');
+      const button=this.button('',()=>{this.tab=key;this.curveDraft=null;this._curveEditing=false;this.render();},key===this.tab?'active':'');
       if(key==='settings'||key==='suggest')button.classList.add('admin');
       button.innerHTML=icon[key]+`<span class="label">${label}</span>`;
       button.setAttribute('aria-label',label);
@@ -552,9 +630,15 @@ class Ecl110Card extends HTMLElement {
     const shift=this.find('parallel_displacement');
     const shiftBox=el('div',undefined,'adjust-box');shiftBox.append(el('span',this.tr('Parallel','Parallel'),'cap'));
     const stepper=el('div',undefined,'stepper');
-    const current=shift?Number(shift[1].state):0;
-    const apply=(delta)=>{if(!shift)return;const next=Math.max(-20,Math.min(20,current+delta));this.saveOne(shift[0],next);};
-    stepper.append(this.button('−',()=>apply(-1)),el('strong',(Number.isFinite(current)?current:0)+' K'),this.button('+',()=>apply(1)));
+    const shown=shift?Number(shift[1].state):0;
+    const apply=(delta)=>{
+      const live=this.find('parallel_displacement');
+      if(!live)return;
+      const current=Number(this._hass?.states?.[live[0]]?.state??live[1].state);
+      const next=Math.max(-20,Math.min(20,(Number.isFinite(current)?current:0)+delta));
+      this.saveOne(live[0],next);
+    };
+    stepper.append(this.button('−',()=>apply(-1)),el('strong',(Number.isFinite(shown)?shown:0)+' K'),this.button('+',()=>apply(1)));
     for(const button of stepper.querySelectorAll('button'))button.disabled=this.busy||!shift;
     shiftBox.append(stepper);adjust.append(shiftBox);
     const boost=this.find('boost');
@@ -580,6 +664,7 @@ class Ecl110Card extends HTMLElement {
     const outdoor=this.num('temperature_s1');
     const flow=this.num('temperature_s3');
     const room=this.num('desired_room_temperature')||20;
+    this.syncCurveDraft();
     if(!this.curveDraft)this.curveDraft={slope,parallel};
     const box=el('div',undefined,'curve-host');
     const paintCurve=()=>this.paintCurve(box,slope,parallel,outdoor,flow,room);
@@ -592,24 +677,32 @@ class Ecl110Card extends HTMLElement {
       const actions=el('div',undefined,'curve-actions');
       const slopeInput=el('input');slopeInput.type='number';slopeInput.min='0.1';slopeInput.max='4';slopeInput.step='0.1';slopeInput.value=this.curveDraft.slope??'';slopeInput.setAttribute('aria-label',this.tr('Hældning','Slope'));
       const shiftInput=el('input');shiftInput.type='number';shiftInput.min='-20';shiftInput.max='20';shiftInput.step='1';shiftInput.value=this.curveDraft.parallel??0;shiftInput.setAttribute('aria-label',this.tr('Parallel','Parallel'));
-      const preview=()=>{this.curveDraft={slope:Number(slopeInput.value),parallel:Number(shiftInput.value)};paintCurve();this.curveLegend(legend,slope,parallel,outdoor,flow,room);};
+      const preview=()=>{this._curveEditing=true;this.curveDraft={slope:Number(slopeInput.value),parallel:Number(shiftInput.value)};paintCurve();this.curveLegend(legend,slope,parallel,outdoor,flow,room);};
       slopeInput.oninput=preview;shiftInput.oninput=preview;
       actions.append(el('span',this.tr('Hældning','Slope')),slopeInput,el('span',this.tr('Parallel','Parallel')),shiftInput);
-      actions.append(this.button(this.tr('Fortryd','Undo'),()=>{this.curveDraft={slope,parallel};this.render();}));
+      actions.append(this.button(this.tr('Fortryd','Undo'),()=>{this._curveEditing=false;this.curveDraft={slope:this.num('heating_curve_slope'),parallel:this.num('parallel_displacement')||0};this.render();}));
       actions.append(this.button(this.tr('Gem i ECL','Save to ECL'),async()=>{
         if(!confirm(this.tr('Skriv hældning og parallelforskydning til ECL?','Write slope and parallel shift to the ECL?')))return;
         const slopeEntity=this.find('heating_curve_slope');const shiftEntity=this.find('parallel_displacement');
         if(!slopeEntity||!shiftEntity){this.message=this.tr('Aktivér hældning og parallelforskydning på enheden.','Enable slope and parallel displacement on the device.');this.render();return;}
+        const nextSlope=Number(slopeInput.value);const nextShift=Number(shiftInput.value);
         this.busy=true;this.render();
-        try{await this.call(slopeEntity[0],Number(slopeInput.value));await this.call(shiftEntity[0],Number(shiftInput.value));this.message=this.tr('Varmekurve gemt og genlæst.','Heat curve saved and read back.');}
+        try{await this.call(slopeEntity[0],nextSlope);await this.call(shiftEntity[0],nextShift);this.message=this.tr('Varmekurve gemt og genlæst.','Heat curve saved and read back.');}
         catch(e){this.message=this.tr('Ændringen kunne ikke bekræftes: ','Change could not be confirmed: ')+e.message;}
-        finally{this.busy=false;this.render();}
+        finally{this.busy=false;this._curveEditing=false;this.curveDraft=null;this.render();}
       },'primary'));
       card.append(actions);
       card.append(el('p',this.tr('Forhåndsvisningen skriver ikke, før du bekræfter Gem i ECL. Kurven er en forenklet beregning.','The preview does not write until you confirm Save to ECL. The curve is a simplified calculation.'),'muted'));
     }else card.append(el('p',this.tr('Kun administratorer kan skrive en ny hældning til ECL.','Only administrators can write a new slope to the ECL.'),'muted'));
     const hours=this.historyHours();
     const history=el('div',undefined,'history');card.append(el('h3',this.tr(`Seneste ${hours} timer`,`Last ${hours} hours`)));card.append(history);this.drawHistory(history);
+  }
+  syncCurveDraft(){
+    if(this._curveEditing)return;
+    if(this.tab!=='curve'){this.curveDraft=null;return;}
+    const slope=this.num('heating_curve_slope');
+    const parallel=this.num('parallel_displacement')||0;
+    this.curveDraft={slope,parallel};
   }
   curveOpts(slope,parallel,outdoor,flow,room){
     const set=globalThis.Ecl110Chart?Ecl110Chart.flowAt(outdoor,slope,room):null;
@@ -686,17 +779,16 @@ class Ecl110Card extends HTMLElement {
   }
   historySeries(){
     const rows=this._history||{};
-    const list=Array.isArray(rows)?rows:Object.values(rows);
+    const entries=Array.isArray(rows)?rows.map((points,index)=>[points?.[0]?.entity_id||String(index),points]):Object.entries(rows);
     const start=Date.now()-this.historyHours()*3600000;
     const byKey=new Map();
-    for(const points of list){
-      const id=points?.[0]?.entity_id||points?.entity_id;
+    for(const [id,points] of entries){
       const samples=(Array.isArray(points)?points:[]).map(point=>{
         const t=point.lu??point.lc;
         const ms=t!=null?t*1000:Date.parse(point.last_changed||point.last_updated);
         return [ms,Number(point.state??point.s)];
       }).filter(point=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
-      const key=this._hass?.states[id]?.attributes.register_key||id;
+      const key=this.metaFor(id,this._hass?.states?.[id]).register_key||id;
       if(samples.length)byKey.set(key,{id:key,name:this.overviewName(key),points:samples});
     }
     for(const [key,points] of Object.entries(this._liveTail||{})){
@@ -935,8 +1027,8 @@ class Ecl110CardEditor extends HTMLElement {
     field(this.tr('Titel','Title'),this.config.title||'ECL110',v=>{this.config.title=v;this.changed();});
     field(this.tr('Tema','Theme'),this.config.theme||'auto',v=>{this.config.theme=v;this.changed();},[['auto',this.tr('Auto (følger Home Assistant)','Auto (follows Home Assistant)')],['light',this.tr('Lys','Light')],['dark',this.tr('Mørk','Dark')]]);
     field(this.tr('Sprog','Language'),this.config.language||'',v=>{if(v)this.config.language=v;else delete this.config.language;this.changed();this.render();},[['',this.tr('Følg Home Assistant','Follow Home Assistant')],['da','Dansk'],['en','English']]);
-    const entities=Object.entries(this._hass?.states||{}).filter(([,s])=>s.attributes.ecl_device);
-    const devices=new Map();for(const [id,s] of entities)if(!devices.has(s.attributes.ecl_device))devices.set(s.attributes.ecl_device,[id,s]);
+    const entities=Object.entries(this._hass?.states||{}).filter(([id,s])=>s.attributes?.ecl_device||this._hass?.entities?.[id]?.platform==='danfoss_ecl110_modbus');
+    const devices=new Map();for(const [id,s] of entities){const device=s.attributes?.ecl_device||this._hass?.entities?.[id]?.config_entry_id||id;if(!devices.has(device))devices.set(device,[id,{...s,attributes:{...s.attributes,ecl_device:device}}]);}
     const options=[['',this.tr('Automatisk (én regulator)','Automatic (one controller)')],...[...devices.values()].map(([id,s])=>[id,s.attributes.ecl_device])];
     if(this.config.entity&&!options.some(([id])=>id===this.config.entity))options.push([this.config.entity,this.config.entity]);
     field(this.tr('Regulator','Controller'),this.config.entity||'',v=>{if(v)this.config.entity=v;else delete this.config.entity;this.changed();this.render();},options);
@@ -964,8 +1056,8 @@ class Ecl110CardEditor extends HTMLElement {
     root.append(el('p',this.tr('Kortet tilpasser sig pladsen. Brug dashboardets Layout-fane til kortbredde og gør afsnittet bredere for at udnytte hele skærmen. Gem med dashboardets Gem-knap; valgene følger derefter dashboardet på alle enheder.','The card adapts to the available space. Use the dashboard Layout tab for card width and widen the section to use the full screen. Save with the dashboard Save button; choices then follow the dashboard across devices.')));
     if(!this.catalog){root.append(el('p',this.error?this.tr('Feltlisten kunne ikke hentes. Luk og åbn editoren igen.','Could not load fields. Close and reopen the editor.'):this.tr('Indlæser felter…','Loading fields…')));return;}
     const fields=view.fields||[...ECL_DEFAULT_FIELDS];
-    const selectedDevice=this._hass?.states[this.config.entity]?.attributes.ecl_device||this.config.device||(devices.size===1?[...devices.keys()][0]:null);
-    const available=new Set(entities.filter(([,s])=>s.attributes.ecl_device===selectedDevice).map(([,s])=>s.attributes.register_key));
+    const selectedDevice=this._hass?.states[this.config.entity]?.attributes?.ecl_device||this.config.device||(devices.size===1?[...devices.keys()][0]:null);
+    const available=new Set(entities.filter(([id,s])=>(s.attributes?.ecl_device||this._hass?.entities?.[id]?.config_entry_id)===selectedDevice).map(([id,s])=>s.attributes?.register_key||this.registerKeyFromUniqueId?.(this._hass?.entities?.[id]?.unique_id)).filter(Boolean));
     const keys=[...new Set([...fields,...this.catalog.filter(m=>available.has(m.key)&&!m.key.startsWith('schedule_')).map(m=>m.key)])];
     for(const key of keys){
       const meta=this.catalog.find(m=>m.key===key);if(!meta)continue;

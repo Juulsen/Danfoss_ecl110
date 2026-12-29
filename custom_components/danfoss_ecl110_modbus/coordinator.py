@@ -315,6 +315,8 @@ class Ecl110DataUpdateCoordinator(
                 raise
             if self._fast_poll_stopping:
                 return
+            if not self.last_update_success:
+                continue
             if not self._valve_outputs_requested() or self._valve_sample_is_fresh():
                 continue
             await self._async_sample_valve_outputs()
@@ -322,17 +324,20 @@ class Ecl110DataUpdateCoordinator(
     async def _async_sample_valve_outputs(self) -> None:
         """Read 4100/4101 and publish them without touching the full-scan timer."""
 
+        if not self.last_update_success:
+            return
         try:
             async with self._operation_lock:
-                if self._valve_sample_is_fresh():
+                if not self.last_update_success or self._valve_sample_is_fresh():
                     return
                 open_raw, close_raw = await self._async_read_valve_pair()
         except EclModbusError as err:
             self._log_valve_fast_poll_failure(err)
             return
+        if not self.last_update_success:
+            return
         self._valve_fast_poll_failure_logged = False
         self._merge_valve_sample(open_raw, close_raw)
-        self.last_update_success = True
         self.async_update_listeners()
 
     def _log_valve_fast_poll_failure(self, err: EclModbusError) -> None:

@@ -6,9 +6,20 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 ## [Unreleased]
 
-- Display heat-curve parallel displacement in °C in dashboard readings, controls and guidance. The −20 to +20 range and Modbus values are unchanged.
-
 - Direct serial RTU transport remains planned.
+
+## [0.7.1] - 2026-12-29
+
+- Kortet tegner driftsform, parallelforskydning, indstillinger, alarmer og ugeprogram igen, når Home Assistant opdaterer tilstanden. Plus og minus læser den aktuelle parallelværdi ved klik, så et forældet 0-tal ikke skriver 1 oven i en gemt 5.
+- Den hurtige ventillæsning sætter ikke `last_update_success`. Når den fulde scanning er fejlet, springes ventillæsningen over, så gamle værdier ikke ser friske ud.
+- Utilgængelige entiteter mister `ecl_device` og `register_key`. Kortet finder dem via entity registry (`platform` og `unique_id`) og husker tidligere fundne id'er, så alarmer og automatisk valg af regulator stadig virker.
+- Historik fra `history/history_during_period` er et objekt nøglet på `entity_id`. Kortet læser `Object.entries`, så serierne ikke samles under `undefined`. Formatet er det samme som i Home Assistant 2026.12.
+- Kurvekladden nulstilles ved faneskift, efter gem og når den underliggende tilstand ændrer sig, medmindre brugeren er ved at redigere. **Gem i ECL** skriver derfor ikke en forældet hældning eller parallelværdi.
+- Efter platformene er sat op, læses alle tilmeldte registre med det samme. Indstillinger bliver ikke utilgængelige indtil næste interval (op til 1 time). Gem af anlægstegningen genindlæser ikke hele integrationen.
+- Genkonfigurér opdaterer `scan_interval` i options, så en tidligere gemt værdi ikke overskriver det nye interval. Genindlæsningen sker én gang via update listener.
+- README angiver mindste Home Assistant-version **2026.11.0**, samme som `hacs.json`.
+- Parallelforskydning vises i °C i kortets aflæsninger, kontroller og vejledning. Intervallet −20 til +20 og Modbus-værdierne er uændrede.
+- Kortets resource-URL er nu `/ecl110-static/ecl110-card.js?v=0.7.1`. Ret den under **Indstillinger → Dashboards → Ressourcer**, og genindlæs browseren helt. Overblik-tegningen, tema og mobillayout fra 0.7.0 er uændret. Modbus-adresser, skalering, skrivninger, entity_ids og unique_ids er uændrede.
 
 ## [0.7.0] - 2026-12-29
 

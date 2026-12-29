@@ -221,9 +221,14 @@ class Ecl110ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ):
                     return self.async_abort(reason="already_configured")
 
-                return self.async_update_reload_and_abort(
+                options = dict(entry.options)
+                options[CONF_SCAN_INTERVAL] = int(user_input[CONF_SCAN_INTERVAL])
+                # The update listener reloads once. Reload here as well would
+                # run setup twice while the listener is registered.
+                return self.async_update_and_abort(
                     entry,
                     data_updates=user_input,
+                    options=options,
                 )
 
         return self.async_show_form(
