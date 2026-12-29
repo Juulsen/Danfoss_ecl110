@@ -37,7 +37,7 @@ class ValveEstimateTests(unittest.TestCase):
         self.assertNotIn("_valvePct", card)
         self.assertNotIn("valveEstimate", card)
         self.assertIn("valve_position_estimate", card)
-        self.assertIn("const ECL_VERSION = '0.6.4'", card)
+        self.assertIn("const ECL_VERSION = '0.7.0'", card)
 
     def test_one_poll_does_not_calibrate(self):
         state = estimate.ValveEstimate()
