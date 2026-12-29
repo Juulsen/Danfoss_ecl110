@@ -47,8 +47,26 @@ assert.equal(storedOff.veksler,false);
 assert.equal(storedOff.valve,'2vejs');
 assert.equal(storedOff.ventil_3vejs,false);
 assert.equal(context.Ecl110Plant.normalize({}).valve,'3vejs');
-assert.equal(JSON.stringify(context.Ecl110Art.layers(false,{connection:'veksler',valve:'3vejs'})),JSON.stringify(['ecl110-anlaeg.svg','svg/veksler.svg','svg/ventil-3vejs.svg']));
-assert.equal(JSON.stringify(context.Ecl110Art.layers(true,{connection:'direkte',valve:'2vejs'})),JSON.stringify(['ecl110-mobil.svg','svg/direkte-mobil.svg','svg/ventil-2vejs-mobil.svg']));
+for(const compact of [false,true])for(const connection of ['veksler','direkte'])for(const valve of ['3vejs','2vejs']){
+  const art=context.Ecl110Art.markup({connection,valve},{},compact);
+  assert.match(art,compact?/viewBox='0 0 400 822'/:/viewBox='0 0 1200 600'/);
+  assert.match(art,new RegExp(`data-source='${connection}'`));
+  assert.match(art,new RegExp(`data-valve='${valve}'`));
+  assert.equal(/Bypass|M222,374 V318/.test(art),valve==='3vejs');
+  for(const id of ['display','s1','s3','s5','rum','ventil','pumpe','driftsform','kredslob','onsket-frem','ude-akk','varmekurve','parallel','komfort-spare','sommerstop','motor','afv','alarm'])assert.match(art,new RegExp(`data-live='val-${id}'`),`${compact}/${connection}/${valve}/${id}`);
+}
+const estimated=context.Ecl110Art.markup({estimate_valve:true},{'val-ventil':{text:'≈ 38 %'},ring:{ratio:0.38}},false);
+assert.match(estimated,/ventilåbning/);
+assert.match(estimated,/data-live='val-graense'/);
+assert.doesNotMatch(estimated,/data-live='val-ring'/);
+assert.match(context.Ecl110Art.markup({},{'val-s1':{text:'<img>'}},false),/&lt;img&gt;/);
+const themed=new Card();
+themed.config={};themed._hass={themes:{darkMode:true}};assert.equal(themed.hmiTheme(),'dark');
+themed._hass={themes:{darkMode:false}};assert.equal(themed.hmiTheme(),'light');
+themed.config={theme:'dark'};assert.equal(themed.hmiTheme(),'dark');
+themed.config={theme:'light'};themed._hass={themes:{darkMode:true}};assert.equal(themed.hmiTheme(),'light');
+assert.equal(Card.getStubConfig().theme,'auto');
+const themeSelect=control('Tema');assert.equal(themeSelect.value,'auto');themeSelect.value='dark';themeSelect.onchange();assert.equal(editor.config.theme,'dark');
 const gridCard=new Card();
 assert.equal(JSON.stringify(gridCard.getGridOptions()),JSON.stringify({columns:12,min_columns:6,rows:'auto'}));
 const variants=[

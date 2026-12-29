@@ -153,6 +153,8 @@ entity: sensor.REPLACE_WITH_YOUR_ECL110_S1_ENTITY
 language: da
 ```
 
+The card follows Home Assistant's light or dark mode (`theme: auto`, the default). Set `theme: light` or `theme: dark` to lock it, in YAML or in the visual editor. Below 700 px card width the overview switches to a separate, simpler mobile layout.
+
 Use the **visual card editor** for fields, order, layout (tiles / list / focus), size, history window (**Historik (timer)**: 1, 6, 12 or 24, default 24), history refresh (**Opdater historik (sekunder)**, default 60), and custom display names. Names apply to this card only. The card fills the width Home Assistant gives it.
 
 ```yaml
