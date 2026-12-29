@@ -11,6 +11,7 @@ class Element {
   replaceChildren(...nodes){this.children=nodes;}
   setAttribute(k,v){this.attributes[k]=v;}
   dispatchEvent(event){this.events.push(event);}
+  querySelectorAll(sel){const out=[];const walk=node=>{if(sel==='button'&&node.tag==='button')out.push(node);for(const child of node.children||[])walk(child);};walk(this);return out;}
 }
 const definitions=new Map();
 const context=vm.createContext({HTMLElement:Element,document:{createElement:tag=>new Element(tag)},customElements:{get:k=>definitions.get(k),define:(k,v)=>definitions.set(k,v)},window:{},CustomEvent:class{constructor(type,options){Object.assign(this,{type},options);}},localStorage:{getItem:()=>JSON.stringify({fields:['temperature_s4'],layout:'list',size:'large'})}});
@@ -53,7 +54,7 @@ for(const compact of [false,true])for(const connection of ['veksler','direkte'])
   assert.match(art,new RegExp(`data-source='${connection}'`));
   assert.match(art,new RegExp(`data-valve='${valve}'`));
   assert.equal(/Bypass|M222,374 V318/.test(art),valve==='3vejs');
-  for(const id of ['display','s1','s3','s5','rum','ventil','pumpe','driftsform','kredslob','onsket-frem','ude-akk','varmekurve','parallel','komfort-spare','sommerstop','motor','afv','alarm'])assert.match(art,new RegExp(`data-live='val-${id}'`),`${compact}/${connection}/${valve}/${id}`);
+  for(const id of ['display','s1','s3','s5','rum','ventil','pumpe','driftsform','kredslob','onsket-frem','boost','varmekurve','parallel','komfort-spare','sommerstop','motor','afv','alarm'])assert.match(art,new RegExp(`data-live='val-${id}'`),`${compact}/${connection}/${valve}/${id}`);
 }
 const estimated=context.Ecl110Art.markup({estimate_valve:true},{'val-ventil':{text:'≈ 38 %'},ring:{ratio:0.38}},false);
 assert.match(estimated,/ventilåbning/);
@@ -99,11 +100,13 @@ assert.match(context.Ecl110Chart.history([{id:'temperature_s1',name:'Ude',points
 const histCard=new Card();
 histCard.catalog=[];
 histCard.config={history_hours:6};
-histCard._hass={states:{'sensor.s1':{state:'12',attributes:{register_key:'temperature_s1'}}}};
-histCard._history=[[{entity_id:'sensor.s1',lu:1700000000.5,s:'12.5'},{entity_id:'sensor.s1',lc:1700000060,s:'13'}]];
+histCard._hass={states:{'sensor.s1':{state:'12',attributes:{ecl_device:'one',register_key:'temperature_s1'}}}};
+histCard._history={'sensor.s1':[{s:'12.5',lu:1700000000.5},{s:'13',lu:1700000060}]};
 const stamped=histCard.historySeries();
+assert.equal(stamped[0].id,'temperature_s1');
 assert.equal(stamped[0].points[0][0],1700000000.5*1000);
 assert.equal(stamped[0].points[1][0],1700000060*1000);
+assert.notEqual(stamped[0].id,'undefined');
 const end=Date.now();
 const clipped=context.Ecl110Chart.history([{id:'temperature_s1',points:[[end-86400000*3,1],[end-86400000*3+120000,2],[end-120000,15],[end-60000,16]]}],{start:end-6*3600000,end});
 assert.match(clipped,/data-series="temperature_s1"/);
@@ -146,3 +149,71 @@ console.log('PASS: plant schema, five diagram variants and charts');
   quick._hass.callService=async()=>{throw Error('readback failed');};await quick.saveOne('number.shift',3);assert.match(quick.message,/could not be confirmed.*readback failed/);assert.equal(quick.busy,false);
   console.log('PASS: overview heating controls, bounds, service writes, errors, unavailable state, device/application isolation and translations');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+(()=>{
+  const review=new Card();
+  review.catalog=catalog;review.config={};review.tab='overview';
+  const live={
+    'select.mode':{state:'auto',attributes:{ecl_device:'one',ecl_application:'130',register_key:'desired_mode',options:['auto','comfort']}},
+    'number.shift':{state:'5',attributes:{ecl_device:'one',ecl_application:'130',register_key:'parallel_displacement'}},
+    'sensor.s1':{state:'4.2',attributes:{ecl_device:'one',ecl_application:'130',register_key:'temperature_s1'}},
+    'sensor.s3':{state:'36',attributes:{ecl_device:'one',ecl_application:'130',register_key:'temperature_s3'}},
+    'sensor.s4':{state:'31',attributes:{ecl_device:'one',ecl_application:'130',register_key:'temperature_s4'}},
+    'number.limit':{state:'40',attributes:{ecl_device:'one',ecl_application:'130',register_key:'return_temperature_limit'}},
+  };
+  review._hass={language:'da',states:live,entities:{
+    'select.mode':{platform:'danfoss_ecl110_modbus'},
+    'number.shift':{platform:'danfoss_ecl110_modbus'},
+    'sensor.s1':{platform:'danfoss_ecl110_modbus'},
+  }};
+  const before=review.viewSig();
+  live['select.mode']={...live['select.mode'],state:'comfort'};
+  live['number.shift']={...live['number.shift'],state:'6'};
+  assert.notEqual(review.viewSig(),before);
+  const writes=[];
+  review._hass.callService=async(...args)=>writes.push(args);
+  review.saveOne=async(id,value)=>writes.push([id,value]);
+  live['number.shift']={state:'5',attributes:{ecl_device:'one',ecl_application:'130',register_key:'parallel_displacement'}};
+  review.stepParallel(1);
+  assert.deepEqual(writes.at(-1),['number.shift',6]);
+
+  const down=new Card();
+  down.catalog=catalog;down.config={};down._known=new Map();
+  down._hass={states:{
+    'sensor.s1':{state:'unavailable',attributes:{friendly_name:'S1'}},
+    'sensor.s3':{state:'unavailable',attributes:{friendly_name:'S3'}},
+    'sensor.s4':{state:'unavailable',attributes:{friendly_name:'S4'}},
+  },entities:{
+    'sensor.s1':{platform:'danfoss_ecl110_modbus',unique_id:'entry_temperature_s1',config_entry_id:'entry'},
+    'sensor.s3':{platform:'danfoss_ecl110_modbus',unique_id:'entry_temperature_s3',config_entry_id:'entry'},
+    'sensor.s4':{platform:'danfoss_ecl110_modbus',unique_id:'entry_temperature_s4',config_entry_id:'entry'},
+  }};
+  assert.equal(down.entities().length,3);
+  const checks=down.checks();
+  assert.ok(checks.some(item=>item.text.includes('mangler')||item.text.includes('missing')));
+  assert.ok(checks.some(item=>!item.ok&&(item.text.includes('Ingen tilgængelige')||item.text.includes('No available'))));
+
+  const remembered=new Card();
+  remembered.catalog=catalog;remembered.config={};
+  remembered._hass={states:{'sensor.s1':{state:'4.2',attributes:{ecl_device:'one',register_key:'temperature_s1'}}}};
+  assert.equal(remembered.entities().length,1);
+  remembered._hass={states:{'sensor.s1':{state:'unavailable',attributes:{friendly_name:'S1'}}}};
+  assert.equal(remembered.find('temperature_s1',false)[0],'sensor.s1');
+
+  const curve=new Card();
+  curve.catalog=catalog;curve.config={};curve.tab='curve';curve._hass={states:{
+    'number.slope':{state:'0.7',attributes:{ecl_device:'one',register_key:'heating_curve_slope'}},
+    'number.shift':{state:'0',attributes:{ecl_device:'one',register_key:'parallel_displacement'}},
+  }};
+  curve.syncCurveDraft();
+  assert.equal(curve.curveDraft.slope,0.7);
+  curve._curveEditing=true;curve.curveDraft={slope:1.4,parallel:3};
+  curve._hass.states['number.slope']={state:'0.8',attributes:{ecl_device:'one',register_key:'heating_curve_slope'}};
+  curve.syncCurveDraft();
+  assert.equal(curve.curveDraft.slope,1.4);
+  curve._curveEditing=false;curve.syncCurveDraft();
+  assert.equal(curve.curveDraft.slope,0.8);
+  curve.tab='overview';curve.syncCurveDraft();
+  assert.equal(curve.curveDraft,null);
+  console.log('PASS: live view signature, click-time writes, unavailable registry discovery, remembered ids and curve draft reset');
+})();

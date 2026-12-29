@@ -47,6 +47,8 @@ class Ecl110RuntimeData:
 
     client: Ecl110ModbusClient
     coordinator: Ecl110DataUpdateCoordinator
+    entry_data: dict[str, Any]
+    options: dict[str, Any]
 
 
 type Ecl110ConfigEntry = ConfigEntry[Ecl110RuntimeData]
@@ -218,6 +220,8 @@ async def async_setup_entry(
     entry.runtime_data = Ecl110RuntimeData(
         client=client,
         coordinator=coordinator,
+        entry_data=dict(entry.data),
+        options=dict(entry.options),
     )
     # After the first refresh, so bootstrap is not waiting on the loop and
     # the startup temperature read is already in coordinator.data.
@@ -232,6 +236,11 @@ async def async_setup_entry(
     except Exception:
         await coordinator.async_shutdown()
         raise
+
+    # Platforms subscribe their register contexts after the first refresh,
+    # which only reads S1–S4. Read the rest immediately instead of waiting
+    # for the next scan interval.
+    await coordinator.async_refresh()
 
     return True
 
@@ -251,10 +260,24 @@ async def async_unload_entry(
     return unload_ok
 
 
+def _options_without_plant(options: dict[str, Any]) -> dict[str, Any]:
+    """Return options that affect polling or entities, excluding the drawing."""
+
+    return {key: value for key, value in options.items() if key != CONF_PLANT}
+
+
 async def _async_update_listener(
     hass: HomeAssistant,
     entry: Ecl110ConfigEntry,
 ) -> None:
-    """Reload the integration after a reconfiguration."""
+    """Reload after connection or interval changes. Plant-only saves stay loaded."""
 
-    await hass.config_entries.async_reload(entry.entry_id)
+    runtime = entry.runtime_data
+    data_changed = dict(entry.data) != runtime.entry_data
+    options_changed = _options_without_plant(dict(entry.options)) != _options_without_plant(
+        runtime.options
+    )
+    runtime.entry_data = dict(entry.data)
+    runtime.options = dict(entry.options)
+    if data_changed or options_changed:
+        await hass.config_entries.async_reload(entry.entry_id)

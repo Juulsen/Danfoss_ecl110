@@ -93,8 +93,20 @@
       + value(values, id, x + 14, y + h - (size > 30 ? 34 : 24), w - 24, size, 'start'));
   }
 
-  function tile(values, id, x, y, w, h, title) {
-    return group(values, id, rect(x, y, w, h, 'nd-card', 12) + label(x + 14, y + 23, title) + value(values, id, x + 14, y + h - 22, w - 24, 24, 'start'));
+  function tile(values, id, x, y, w, h, title, kind) {
+    const menu = kind === 'menu';
+    const step = kind === 'step';
+    const card = `<rect x='${x}' y='${y}' width='${w}' height='${h}' rx='12' class='nd-card${menu ? ' nd-menu' : ''}'/>`;
+    const chevron = menu ? `<path class='nd-chevron' d='M${x + w - 22},${y + h - 28} l6,6 l6,-6' fill='none' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>` : '';
+    const buttons = step
+      ? `<g data-step='-1' class='nd-step'><circle cx='${x + 28}' cy='${y + h - 24}' r='12'/><text x='${x + 28}' y='${y + h - 23}' text-anchor='middle' dominant-baseline='central'>−</text></g>`
+        + `<g data-step='1' class='nd-step'><circle cx='${x + w - 28}' cy='${y + h - 24}' r='12'/><text x='${x + w - 28}' y='${y + h - 23}' text-anchor='middle' dominant-baseline='central'>+</text></g>`
+      : '';
+    const body = card + label(x + 14, y + 23, title) + buttons
+      + value(values, id, step ? x + 44 : x + 14, y + h - 22, step ? w - 88 : w - (menu ? 40 : 24), 24, step ? 'middle' : 'start')
+      + chevron;
+    const marked = group(values, id, body);
+    return menu || step ? marked.replace('<g ', `<g data-control='${menu ? 'menu' : 'step'}' `) : marked;
   }
 
   function listRow(values, id, x, y, w, title, valueW) {
@@ -121,6 +133,10 @@
     + '.nd .nd-title{font-size:16px;font-weight:700;fill:var(--ink)}'
     + '.nd .nd-small{font-size:12.5px;font-weight:500;fill:var(--ink2)}'
     + '.nd .nd-value{fill:var(--ink);font-weight:700}'
+    + '.nd .nd-menu{stroke:var(--good);stroke-width:1.5}'
+    + '.nd .nd-chevron{stroke:var(--good)}'
+    + '.nd .nd-step{cursor:pointer}.nd .nd-step circle{fill:var(--well);stroke:var(--edge)}.nd .nd-step text{fill:var(--ink);font-size:16px;font-weight:700}'
+    + '.nd [data-control]{cursor:pointer}'
     + '.nd .nd-ring{fill:none;stroke:var(--good);stroke-linecap:round}.nd .nd-ring-bg{fill:var(--card);stroke:var(--well)}'
     + '.nd .nd-flow{fill:none;stroke:var(--card);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}'
     + ['out', 'sup', 'ext', 'exh'].map((k) => `.nd .nd-${k}{fill:var(--${k})}`).join('') + '.nd .nd-ink2{fill:var(--ink2)}'
@@ -221,11 +237,11 @@
     o.push(temperature(values, 'val-s3', 974, 84, 210, 136, 'Fremløb', 'S3 · til boligen', 'sup', 48));
     o.push(temperature(values, 'val-s5', 974, 284, 210, 136, 'Retur', 'S4 · fra boligen', 'exh', 48));
 
-    [[['val-driftsform', 'Driftsform'], ['val-onsket-frem', 'Ønsket fremløb'], ['val-varmekurve', 'Varmekurve'],
-      ['val-parallel', 'Parallelforskydning'], ['val-komfort-spare', 'Komfort / spare'], ['val-sommerstop', 'Sommer-stop']],
+    [[['val-driftsform', 'Driftsform', 'menu'], ['val-onsket-frem', 'Ønsket fremløb'], ['val-varmekurve', 'Varmekurve'],
+      ['val-parallel', 'Parallelforskydning', 'step'], ['val-komfort-spare', 'Komfort / spare'], ['val-sommerstop', 'Sommer-stop']],
     [['val-motor', 'Motorventil M1'], ['val-afv', 'Afvigelse fremløb'], ['val-kredslob', 'Kredsløb'],
-      ['val-ude-akk', 'Udetemp. akk.'], estimate ? ['val-graense', 'Returgrænse'] : ['val-ventil', 'Ventilstilling'], ['val-alarm', 'Alarmer']]]
-      .forEach((items, r) => items.forEach(([id, title], i) => o.push(tile(values, id, 16 + i * 196, 440 + r * 76, 188, 68, title))));
+      ['val-boost', 'Boost', 'menu'], estimate ? ['val-graense', 'Returgrænse'] : ['val-ventil', 'Ventilstilling'], ['val-alarm', 'Alarmer']]]
+      .forEach((items, r) => items.forEach(([id, title, kind], i) => o.push(tile(values, id, 16 + i * 196, 440 + r * 76, 188, 68, title, kind))));
 
     return wrap(1200, 600, plant, o.join(''));
   }
@@ -272,12 +288,22 @@
     o.push(rect(10, 532, 380, 184, 'nd-card', 14) + label(24, 555, 'Drift', 'nd-title'));
     [['val-driftsform', 'Driftsform'], ['val-onsket-frem', 'Ønsket fremløb'], ['val-afv', 'Afvigelse fremløb'],
       estimate ? ['val-graense', 'Returgrænse'] : ['val-ventil', 'Ventilstilling'],
-      ['val-kredslob', 'Kredsløb'], ['val-ude-akk', 'Udetemp. akk.'], ['val-alarm', 'Alarmer']]
-      .forEach(([id, title], i) => o.push(listRow(values, id, 24, 574 + i * 21, 352, title, 150)));
+      ['val-kredslob', 'Kredsløb'], ['val-boost', 'Boost'], ['val-alarm', 'Alarmer']]
+      .forEach(([id, title], i) => o.push(listRow(values, id, 24, 574 + i * 21, 352, title, 150).replace('<g ', id === 'val-driftsform' || id === 'val-boost' ? `<g data-control='menu' ` : '<g ')));
 
     o.push(rect(10, 724, 380, 90, 'nd-card', 14));
     [['val-varmekurve', 'Varmekurve'], ['val-parallel', 'Parallelforsk.'], ['val-komfort-spare', 'Komfort/spare'], ['val-sommerstop', 'Sommer-stop']]
-      .forEach(([id, title], i) => o.push(listRow(values, id, 24 + (i % 2) * 190, 752 + Math.floor(i / 2) * 36, 164, title, 60)));
+      .forEach(([id, title], i) => {
+        const x = 24 + (i % 2) * 190;
+        const y = 752 + Math.floor(i / 2) * 36;
+        let row = listRow(values, id, x, y, 164, title, 60);
+        if (id === 'val-parallel') {
+          row = row.replace('<g ', `<g data-control='step' `).replace('</g>',
+            `<g data-step='-1' class='nd-step'><circle cx='${x + 78}' cy='${y}' r='8'/><text x='${x + 78}' y='${y}' text-anchor='middle' dominant-baseline='central'>−</text></g>`
+            + `<g data-step='1' class='nd-step'><circle cx='${x + 156}' cy='${y}' r='8'/><text x='${x + 156}' y='${y}' text-anchor='middle' dominant-baseline='central'>+</text></g></g>`);
+        }
+        o.push(row);
+      });
 
     return wrap(400, 822, plant, o.join(''));
   }

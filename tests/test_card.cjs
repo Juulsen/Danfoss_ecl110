@@ -52,9 +52,9 @@ const {chromium}=require('playwright');const fs=require('fs');
  assert.equal(await page.locator('.overview-grid .metric').count(),4);
  await page.evaluate(()=>{for(const state of Object.values(window.fake.states))state.attributes.ecl_device='test';const c=document.querySelector('ecl110-card');c.hass=window.fake;c.render();});
  assert.equal(await page.locator('.overview-grid .metric').count(),5);
- await page.evaluate(()=>{window.fake.states['sensor.ecl_temperature_s1'].state='unavailable';document.querySelector('ecl110-card').hass=window.fake;});
+ await page.evaluate(()=>{window.fake.entities=Object.fromEntries(Object.keys(window.fake.states).map(id=>[id,{platform:'danfoss_ecl110_modbus',unique_id:'entry_'+window.fake.states[id].attributes.register_key,config_entry_id:'entry'}]));window.fake.states['sensor.ecl_temperature_s1']={state:'unavailable',attributes:{friendly_name:'S1'}};document.querySelector('ecl110-card').hass=window.fake;});
  assert.equal(await page.locator('[data-overview-value="temperature_s1"]').textContent(),'Utilgængelig');
- await page.evaluate(()=>{window.fake.states['sensor.ecl_temperature_s1'].state='18.2';document.querySelector('ecl110-card').hass=window.fake;});
+ await page.evaluate(()=>{window.fake.states['sensor.ecl_temperature_s1']={state:'18.2',attributes:{ecl_device:'test',ecl_application:'130',register_key:'temperature_s1',unit_of_measurement:'°C'}};document.querySelector('ecl110-card').hass=window.fake;});
  // Corrupt storage is ignored; blocked storage reports that choices are only temporary.
  await page.evaluate(()=>{const c=document.querySelector('ecl110-card');localStorage.setItem(c.overviewKey,'invalid JSON');c.setConfig({type:'custom:ecl110-card'});});
  await page.getByText('Gemte visningsvalg kunne ikke læses. Standardvisningen bruges.',{exact:true}).waitFor();
@@ -208,5 +208,65 @@ await page.getByRole('button',{name:'Luk',exact:true}).click();
      assert.ok(!/PDF|manual|Danfoss|page[s]? [0-9]|side[r]? [0-9]/i.test(visible));
    }
  }
+ await page.evaluate(()=>{
+  const card=document.querySelector('ecl110-card');
+  window.art.user={id:'art',is_admin:true};
+  window.art.states['select.ecl_desired_mode']={state:'auto',attributes:{ecl_device:'art',ecl_application:'130',register_key:'desired_mode',options:['auto','comfort','setback','standby']}};
+  window.art.states['number.ecl_parallel_displacement']={state:'0',attributes:{ecl_device:'art',ecl_application:'130',register_key:'parallel_displacement',min:-20,max:20,step:1}};
+  window.art.states['number.ecl_heating_curve_slope']={state:'0.7',attributes:{ecl_device:'art',ecl_application:'130',register_key:'heating_curve_slope',min:0.1,max:4,step:0.1}};
+  window.calls=[];
+  window.art.callService=async(d,s,data)=>{window.calls.push([d,s,data]);window.art.states[data.entity_id]={...window.art.states[data.entity_id],state:String(data.option??data.value)};};
+  card.hass={...window.art};card.render();
+ });
+ await page.addStyleTag({content:'ecl110-card{width:1200px !important}'});
+ await page.getByRole('button',{name:'Overblik',exact:true}).click();
+ await page.locator('.ecl-stack svg[viewBox="0 0 1200 600"]').waitFor();
+ await page.evaluate(()=>{
+  window.art.states['select.ecl_desired_mode']={...window.art.states['select.ecl_desired_mode'],state:'comfort'};
+  window.art.states['number.ecl_parallel_displacement']={...window.art.states['number.ecl_parallel_displacement'],state:'5'};
+  window.art.states['select.ecl_boost']={state:'off',attributes:{ecl_device:'art',ecl_application:'130',register_key:'boost',options:['off','one_percent','10 %']}};
+  document.querySelector('ecl110-card').hass={...window.art};
+ });
+ assert.equal(await page.locator('.controls,.segmented,.stepper,.adjust-box').count(),0);
+ assert.equal(await page.locator('.ecl-stack [data-live="val-driftsform"]').textContent(),'Komfort');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-parallel"]').textContent(),'5 °C');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-boost"]').textContent(),'Fra');
+ assert.equal(await page.locator('.ecl-stack [data-live="val-kredslob"]').count(),1);
+ await page.locator('.ecl-stack [data-group="val-driftsform"]').click();
+ await page.locator('.tile-menu').waitFor();
+ assert.equal(await page.locator('.tile-menu [aria-checked="true"]').textContent(),'Komfort ✓');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.locator('.tile-menu').count(),0);
+ await page.locator('.ecl-stack [data-group="val-driftsform"]').click();
+ await page.locator('.tile-menu').getByRole('option',{name:'Sænk',exact:true}).click();
+ await page.getByText('Gemt og genlæst.',{exact:true}).waitFor();
+ assert.deepEqual((await page.evaluate(()=>window.calls.at(-1))),['select','select_option',{entity_id:'select.ecl_desired_mode',option:'setback'}]);
+ await page.evaluate(()=>{window.art.states['number.ecl_parallel_displacement'].state='5';document.querySelector('ecl110-card').hass={...window.art};});
+ await page.locator('.ecl-stack [data-group="val-parallel"] [data-step="1"]').click();
+ await page.getByText('Gemt og genlæst.',{exact:true}).waitFor();
+ assert.deepEqual((await page.evaluate(()=>window.calls.at(-1))),['number','set_value',{entity_id:'number.ecl_parallel_displacement',value:6}]);
+ await page.evaluate(()=>{window.art.states['number.ecl_parallel_displacement'].state='8';});
+ await page.locator('.ecl-stack [data-group="val-parallel"] [data-step="1"]').click();
+ await page.getByText('Gemt og genlæst.',{exact:true}).waitFor();
+ assert.deepEqual((await page.evaluate(()=>window.calls.at(-1))),['number','set_value',{entity_id:'number.ecl_parallel_displacement',value:9}]);
+ await page.locator('.ecl-stack [data-group="val-boost"]').click();
+ await page.locator('.tile-menu').getByRole('option',{name:'10 %',exact:true}).click();
+ await page.getByText('Gemt og genlæst.',{exact:true}).waitFor();
+ assert.deepEqual((await page.evaluate(()=>window.calls.at(-1))),['select','select_option',{entity_id:'select.ecl_boost',option:'10 %'}]);
+ await page.locator('.ecl-stack [data-group="val-driftsform"]').click();
+ await page.locator('.tile-menu').waitFor();
+ await page.locator('h2').click();
+ assert.equal(await page.locator('.tile-menu').count(),0);
+ await page.evaluate(()=>{
+  for(const [id,state] of Object.entries(window.art.states)){
+   window.art.entities=window.art.entities||{};
+   window.art.entities[id]={platform:'danfoss_ecl110_modbus',unique_id:'art_'+state.attributes.register_key,config_entry_id:'art'};
+   window.art.states[id]={state:'unavailable',attributes:{friendly_name:id}};
+  }
+  document.querySelector('ecl110-card').hass={...window.art};
+ });
+ await page.getByRole('button',{name:'Alarmer',exact:true}).click();
+ assert.ok((await page.locator('ha-card').textContent()).includes('mangler'));
+ assert.ok(!(await page.locator('ha-card').textContent()).includes('Vælg en ECL110-entitet'));
  if(errors.length)throw Error(errors.join('\n'));console.log('PASS: overview persistence/isolation/cancel, live updates, zero overview writes, storage failure, DA/EN help, responsive layouts, staged schedule, profile confirmation, drawing theme/contrast/variants/patching/taps/alarms');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

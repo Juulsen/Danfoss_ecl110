@@ -38,7 +38,7 @@ class Client:
     async def async_write_holding_register(self,*,address,value):self.writes.append((address,value));return value
 
 def coordinator(app='130'):
-    c=object.__new__(co.Ecl110DataUpdateCoordinator);c.client=Client();c.application=app;c.data={'registers':{'temperature_s1':100}};c._operation_lock=asyncio.Lock();return c
+    c=object.__new__(co.Ecl110DataUpdateCoordinator);c.client=Client();c.application=app;c.data={'registers':{'temperature_s1':100}};c._operation_lock=asyncio.Lock();c.last_update_success=True;return c
 
 class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
     async def test_expansion_requires_explicit_application(self):
@@ -159,6 +159,27 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(c.data['registers'], registers)
         self.assertEqual(notified, [registers])
         self.assertTrue(c.last_update_success)
+
+    async def test_fast_poll_does_not_mark_a_failed_full_read_fresh(self):
+        c=coordinator()
+        c._valve_fast_poll_failure_logged=False
+        c.last_update_success=False
+        c.data={'registers': {'temperature_s1': 100, 'desired_s3': 450}}
+        reads=[]
+        notified=[]
+        c.async_update_listeners=lambda: notified.append(True)
+
+        async def read(**kw):
+            reads.append(kw)
+            return [1, 0]
+        c.client.async_read_holding_registers=read
+
+        await c._async_sample_valve_outputs()
+        self.assertEqual(reads, [])
+        self.assertEqual(notified, [])
+        self.assertFalse(c.last_update_success)
+        self.assertEqual(c.data['registers']['desired_s3'], 450)
+        self.assertNotIn('valve_open_signal', c.data['registers'])
 
     async def test_fast_poll_failure_warns_once_and_keeps_data(self):
         c=coordinator()
