@@ -66,7 +66,10 @@ nav button{display:inline-flex;gap:6px;align-items:center;background:transparent
 nav button svg{width:16px;height:16px;flex:none}
 nav button.active{background:var(--ecl-card);color:var(--ecl-fg);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 nav button.admin .label{display:none}
-.diagram{width:100%;min-width:0}.diagram svg{display:block;width:100%;height:auto}
+.diagram{position:relative;width:100%;min-width:0}.diagram svg{display:block;width:100%;height:auto}
+.tile-menu{position:absolute;z-index:6;min-width:148px;max-height:220px;overflow:auto;padding:6px;border:1px solid var(--ecl-line);border-radius:12px;background:var(--ecl-card);box-shadow:0 8px 20px #0004}
+.tile-menu button{display:flex;width:100%;justify-content:space-between;align-items:center;border:0;background:transparent;padding:8px 10px;border-radius:8px;text-align:left}
+.tile-menu button[aria-checked="true"]{background:var(--ecl-accent);color:var(--ecl-accent-ink);font-weight:700}
 .ecl-stack{width:100%;line-height:0}
 .ecl-flow{animation:eclchev 1.6s ease-in-out infinite}
 @keyframes eclchev{0%,100%{opacity:1}45%,55%{opacity:.22}}
@@ -75,17 +78,6 @@ nav button.admin .label{display:none}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ecl-line);border-radius:999px;padding:4px 10px;font-size:12px;background:var(--ecl-card);color:var(--ecl-fg)}
 .dot{padding:0;width:7px;height:7px;border-radius:50%;background:var(--ecl-muted);display:inline-block}
 .dot.ok{background:var(--ecl-s2)}.dot.idle{background:var(--ecl-muted)}.dot.warn{background:var(--ecl-s3)}.dot.info{background:var(--ecl-s1)}
-.controls{display:flex;flex-direction:column;gap:8px;margin-top:4px}
-.segmented{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid var(--ecl-line);border-radius:14px;overflow:hidden;background:var(--ecl-control)}
-.segmented button{border:0;border-radius:0;background:transparent;color:var(--ecl-fg);padding:8px 4px}
-.segmented button.active{background:var(--ecl-accent);color:var(--ecl-accent-ink);font-weight:700}
-.adjust{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
-.adjust-box{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--ecl-line);border-radius:14px;padding:4px 8px;background:var(--ecl-card)}
-.adjust-box .cap{color:var(--ecl-muted);font-size:12px;flex:none}
-.stepper{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
-.stepper button{width:32px;height:32px;padding:0;border-radius:50%;flex:none}
-.stepper strong{flex:1;text-align:center}
-.adjust-box select{flex:1;min-width:0;width:100%}
 h3{font-size:.95rem;font-weight:700;margin:12px 0 4px}
 .curve-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .legend{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:12px;margin:6px 0 8px;align-items:center}
@@ -109,8 +101,7 @@ h3{font-size:.95rem;font-weight:700;margin:12px 0 4px}
 @container(max-width:440px){
   ha-card{padding:12px 12px 8px}
   .overview-grid.compact:not(.list){grid-template-columns:repeat(2,minmax(0,1fr))}.overview-controls{grid-template-columns:1fr}.overview-editor{padding:12px}.overview-grid.large .metric{padding:16px}.overview-grid.large .value{font-size:28px}.overview-grid.focus .metric:first-child .value{font-size:32px}.overview-grid.list .metric{padding:12px 0}.overview-order button{min-height:44px}dialog{padding:18px}.row{grid-template-columns:minmax(80px,1fr) 125px 30px;gap:5px;overflow-wrap:anywhere}
-  .periods{grid-template-columns:1fr}.adjust{grid-template-columns:1fr}
-  nav button{padding:8px;font-size:13px}nav button .label{display:none}nav button.active .label{display:inline}
+  .periods{grid-template-columns:1fr}  nav button{padding:8px;font-size:13px}nav button .label{display:none}nav button.active .label{display:inline}
 }
 `;
 const el = (tag, text, cls) => { const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n; };
@@ -180,7 +171,7 @@ class Ecl110Card extends HTMLElement {
     this.rememberEntities();
     if(!this.catalog)return;
     this.syncCurveDraft();
-    const interactive=this.shadowRoot.activeElement||this.shadowRoot.querySelector('dialog[open]')||this.busy||this.overviewDraft;
+    const interactive=this.shadowRoot.activeElement||this.shadowRoot.querySelector('dialog[open]')||this.shadowRoot.querySelector('.tile-menu')||this.busy||this.overviewDraft;
     if(!this._built){this.render();this.noteLiveSample();return;}
     if(interactive){this.patchArt();this.patchChips();this.refreshOverview();this.noteLiveSample();return;}
     if(this._viewSig!==this.viewSig())this.render();
@@ -567,7 +558,7 @@ class Ecl110Card extends HTMLElement {
       'val-driftsform':setting('desired_mode',0),
       'val-kredslob':box(dash,''),
       'val-onsket-frem':setting('desired_s3',1),
-      'val-ude-akk':box(dash,''),
+      'val-boost':setting('boost',0),
       'val-varmekurve':setting('heating_curve_slope',1),
       'val-parallel':setting('parallel_displacement',0),
       'val-komfort-spare':setting('desired_room_temperature',0),
@@ -588,7 +579,13 @@ class Ecl110Card extends HTMLElement {
     const box=el('div',undefined,'diagram');
     const host=el('div',undefined,'ecl-stack');
     box.append(host);
-    const open=(event)=>{const node=event.target.closest?.('[data-bind]');const key=node?.getAttribute('data-bind');if(!key)return;if(this._hass?.states?.[key]){this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:key},bubbles:true,composed:true}));return;}this.moreInfo(key);};
+    const open=(event)=>{
+      const step=event.target.closest?.('[data-step]');
+      if(step){event.stopPropagation();this.stepParallel(Number(step.getAttribute('data-step')));return;}
+      const control=event.target.closest?.('[data-control="menu"]');
+      if(control){event.stopPropagation();this.openTileMenu(box,control);return;}
+      const node=event.target.closest?.('[data-bind]');const key=node?.getAttribute('data-bind');if(!key)return;if(this._hass?.states?.[key]){this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:key},bubbles:true,composed:true}));return;}this.moreInfo(key);
+    };
     box.addEventListener('click',open);
     if(globalThis.Ecl110Art)Ecl110Art.mount(host,{portrait:this.cardPortrait(),plant:this.resolvedPlant(),values:this.artValues()});
     card.append(box);
@@ -616,36 +613,6 @@ class Ecl110Card extends HTMLElement {
     if(ret!=null&&limit!=null)row.append(this.chip(ret<=limit?'info':'warn',ret<=limit?this.tr('Retur under grænse','Return below limit'):this.tr('Retur over grænse','Return above limit')));
     card.append(row);
   }
-  quickBar(card){
-    const wrap=el('div',undefined,'controls');
-    const mode=this.find('desired_mode');
-    const seg=el('div',undefined,'segmented');
-    for(const [value,label] of [['auto','Auto'],['comfort',this.tr('Komfort','Comfort')],['setback',this.tr('Sænk','Setback')],['standby','Standby']]){
-      const button=this.button(label,()=>mode&&this.saveOne(mode[0],value),mode&&mode[1].state===value?'active':'');
-      button.disabled=this.busy||!mode||mode[1].state==='unavailable';
-      seg.append(button);
-    }
-    wrap.append(seg);
-    const adjust=el('div',undefined,'adjust');
-    const shift=this.find('parallel_displacement');
-    const shiftBox=el('div',undefined,'adjust-box');shiftBox.append(el('span',this.tr('Parallel','Parallel'),'cap'));
-    const stepper=el('div',undefined,'stepper');
-    const shown=shift?Number(shift[1].state):0;
-    const apply=(delta)=>{
-      const live=this.find('parallel_displacement');
-      if(!live)return;
-      const current=Number(this._hass?.states?.[live[0]]?.state??live[1].state);
-      const next=Math.max(-20,Math.min(20,(Number.isFinite(current)?current:0)+delta));
-      this.saveOne(live[0],next);
-    };
-    stepper.append(this.button('−',()=>apply(-1)),el('strong',(Number.isFinite(shown)?shown:0)+' K'),this.button('+',()=>apply(1)));
-    for(const button of stepper.querySelectorAll('button'))button.disabled=this.busy||!shift;
-    shiftBox.append(stepper);adjust.append(shiftBox);
-    const boost=this.find('boost');
-    if(boost){const boostBox=el('div',undefined,'adjust-box');boostBox.append(el('span','Boost','cap'));const select=el('select');select.setAttribute('aria-label','Boost');for(const opt of boost[1].attributes.options||[]){const o=el('option',opt==='off'?this.tr('Fra','Off'):opt);o.value=opt;select.append(o);}select.value=boost[1].state;select.disabled=this.busy||boost[1].state==='unavailable';select.onchange=()=>this.saveOne(boost[0],select.value);boostBox.append(select);adjust.append(boostBox);}
-    wrap.append(adjust);
-    card.append(wrap);
-  }
   overview(card){
     const bar=el('div',undefined,'overview-toolbar');const customize=this.button(this.overviewDraft?this.tr('Fortryd tilpasning','Cancel customization'):this.tr('Tilpas overblik','Customize overview'),()=>{
       this.overviewDraft=this.overviewDraft?null:JSON.parse(JSON.stringify(this.overviewView));this.render();
@@ -656,7 +623,52 @@ class Ecl110Card extends HTMLElement {
     const grid=this.overviewGrid(card);
     if(this.viewMode()!=='overview'&&!this.overviewDraft)grid.classList.add('hidden-view');
     const trend=el('div',undefined,'history');card.append(trend);this.drawHistory(trend);
-    this.quickBar(card);
+  }
+  stepParallel(delta){
+    const live=this.find('parallel_displacement');
+    if(!live||this.busy)return;
+    const current=Number(this._hass?.states?.[live[0]]?.state??live[1].state);
+    const next=Math.max(-20,Math.min(20,(Number.isFinite(current)?current:0)+delta));
+    this.saveOne(live[0],next);
+  }
+  closeTileMenu(){
+    this.shadowRoot?.querySelector?.('.tile-menu')?.remove();
+    if(this._menuClose){document.removeEventListener('pointerdown',this._menuClose,true);document.removeEventListener('keydown',this._menuClose,true);this._menuClose=null;}
+  }
+  openTileMenu(box,group){
+    this.closeTileMenu();
+    const id=group.getAttribute('data-group');
+    const key=id==='val-boost'?'boost':'desired_mode';
+    const match=this.find(key);
+    if(!match||match[1].state==='unavailable'||this.busy)return;
+    const options=key==='boost'?(match[1].attributes.options||[]):['auto','comfort','setback','standby'];
+    const menu=el('div',undefined,'tile-menu');
+    menu.setAttribute('role','listbox');
+    menu.setAttribute('aria-label',key==='boost'?'Boost':this.tr('Driftsform','Operating mode'));
+    for(const option of options){
+      const label=key==='boost'?(option==='off'?this.tr('Fra','Off'):option):({auto:'Auto',comfort:this.tr('Komfort','Comfort'),setback:this.tr('Sænk','Setback'),standby:'Standby'}[option]||option);
+      const button=this.button('',()=>{this.closeTileMenu();this.saveOne(match[0],option);});
+      button.setAttribute('role','option');
+      button.setAttribute('aria-checked',match[1].state===option?'true':'false');
+      button.append(document.createTextNode(label));
+      if(match[1].state===option)button.append(document.createTextNode(' ✓'));
+      menu.append(button);
+    }
+    const tile=group.querySelector('rect')||group;
+    const host=box.getBoundingClientRect();
+    const spot=tile.getBoundingClientRect();
+    menu.style.left=Math.max(0,spot.left-host.left)+'px';
+    menu.style.top=(spot.bottom-host.top+4)+'px';
+    menu.style.minWidth=Math.max(148,spot.width)+'px';
+    box.append(menu);
+    menu.querySelector('[aria-checked="true"]')?.scrollIntoView?.({block:'nearest'});
+    this._menuClose=(event)=>{
+      if(event.type==='keydown'&&event.key!=='Escape')return;
+      if(event.type==='pointerdown'&&event.composedPath().includes(menu))return;
+      this.closeTileMenu();
+    };
+    document.addEventListener('pointerdown',this._menuClose,true);
+    document.addEventListener('keydown',this._menuClose,true);
   }
   curve(card){
     const slope=this.num('heating_curve_slope');

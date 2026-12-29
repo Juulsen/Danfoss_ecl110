@@ -54,7 +54,7 @@ for(const compact of [false,true])for(const connection of ['veksler','direkte'])
   assert.match(art,new RegExp(`data-source='${connection}'`));
   assert.match(art,new RegExp(`data-valve='${valve}'`));
   assert.equal(/Bypass|M222,374 V318/.test(art),valve==='3vejs');
-  for(const id of ['display','s1','s3','s5','rum','ventil','pumpe','driftsform','kredslob','onsket-frem','ude-akk','varmekurve','parallel','komfort-spare','sommerstop','motor','afv','alarm'])assert.match(art,new RegExp(`data-live='val-${id}'`),`${compact}/${connection}/${valve}/${id}`);
+  for(const id of ['display','s1','s3','s5','rum','ventil','pumpe','driftsform','kredslob','onsket-frem','boost','varmekurve','parallel','komfort-spare','sommerstop','motor','afv','alarm'])assert.match(art,new RegExp(`data-live='val-${id}'`),`${compact}/${connection}/${valve}/${id}`);
 }
 const estimated=context.Ecl110Art.markup({estimate_valve:true},{'val-ventil':{text:'≈ 38 %'},ring:{ratio:0.38}},false);
 assert.match(estimated,/ventilåbning/);
@@ -173,11 +173,8 @@ console.log('PASS: plant schema, five diagram variants and charts');
   const writes=[];
   review._hass.callService=async(...args)=>writes.push(args);
   review.saveOne=async(id,value)=>writes.push([id,value]);
-  const host=new Element('div');
-  review.quickBar(host);
-  live['number.shift']={state:'5',attributes:{friendly_name:'Parallel'}};
-  const plus=host.children[0].children[1].children[0].children[1].children[2];
-  plus.onclick();
+  live['number.shift']={state:'5',attributes:{ecl_device:'one',ecl_application:'130',register_key:'parallel_displacement'}};
+  review.stepParallel(1);
   assert.deepEqual(writes.at(-1),['number.shift',6]);
 
   const down=new Card();

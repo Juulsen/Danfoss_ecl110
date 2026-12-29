@@ -106,7 +106,7 @@ Use **Reconfigure** on the integration device to change connection or applicatio
 | **Climate (app 130)** | Target 10–30 °C, modes Auto / Heat / Off, presets Comfort / Setback / Standby; current temperature from **S2** only when present |
 | **Sensors** | Temperatures, modes, alarms, and other mapped registers, grouped by ECL menu |
 | **Number / select / switch** | Writable parameters with validation and read-back |
-| **Overview controls (app 130)** | Operating mode, heat-curve parallel displacement (−20 to +20 °C), flow boost (off or 1–99 %) |
+| **Overview controls (app 130)** | On the graphic overview, operating mode and flow boost are menus on the **Driftsform** and **Boost** tiles, and parallel displacement (−20 to +20 °C) uses − and + on the **Parallelforskydning** tile. The separate control strip is gone. The overview field editor still only chooses the field view; the drawing tiles stay fixed. If mode, parallel or boost is unavailable, the tile shows a dash and does not write. |
 | **Weekly schedule** | Two comfort periods per day, timeline, copy to weekdays; writes require **AUTO** and ECA 110 |
 | **Heating suggestions** | Starting slope/knee examples for floor heating vs radiators — preview before apply |
 | **Languages** | English and Danish strings in the integration and card help text |
@@ -215,6 +215,8 @@ plant:
 ![Curve, mobile](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-mobile-0.5.2.png)
 
 ![Plant wizard, step 2](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-wizard-0.5.2.png)
+
+The screenshots above are from 0.5.2. They do not show the 0.7 drawing or the 0.7.1 tile controls. From 0.7.1 the overview no longer has a separate mode/parallel/boost strip under the card.
 
 ### Older screenshot (0.4.2, simulated data)
 

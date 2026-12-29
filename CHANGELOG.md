@@ -19,7 +19,9 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 - Genkonfigurér opdaterer `scan_interval` i options, så en tidligere gemt værdi ikke overskriver det nye interval. Genindlæsningen sker én gang via update listener.
 - README angiver mindste Home Assistant-version **2026.11.0**, samme som `hacs.json`.
 - Parallelforskydning vises i °C i kortets aflæsninger, kontroller og vejledning. Intervallet −20 til +20 og Modbus-værdierne er uændrede.
-- Kortets resource-URL er nu `/ecl110-static/ecl110-card.js?v=0.7.1`. Ret den under **Indstillinger → Dashboards → Ressourcer**, og genindlæs browseren helt. Overblik-tegningen, tema og mobillayout fra 0.7.0 er uændret. Modbus-adresser, skalering, skrivninger, entity_ids og unique_ids er uændrede.
+- Betjeningsstriben under Overblik er fjernet. **Driftsform** og **Boost** er rullemenuer i værdikortene, og **Parallelforskydning** har − og + inde i kortet. Skrivningerne er de samme som før: driftsform og boost vælger en option, og plus/minus læser den aktuelle parallelværdi ved klik. **Kredsløb** og de øvrige kort er uændrede. **Udetemp. akk.** er erstattet af **Boost**.
+- Værdikortene i tegningen er faste. Editorens valg af felter styrer stadig kun feltvisningen, ikke tegningen. Mangler driftsform, parallelforskydning eller boost, viser kortet en streg og skriver ikke. Tema auto/lys/mørk og mobillayoutets opbygning er uændret; på mobil ligger de samme betjeninger i rækkerne, så funktionerne ikke forsvinder med striben.
+- Kortets resource-URL er nu `/ecl110-static/ecl110-card.js?v=0.7.1`. Ret den under **Indstillinger → Dashboards → Ressourcer**, og genindlæs browseren helt. Modbus-adresser, skalering, skrivninger, entity_ids og unique_ids er uændrede.
 
 ## [0.7.0] - 2026-12-29
 
