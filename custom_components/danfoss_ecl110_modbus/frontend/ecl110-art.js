@@ -98,7 +98,7 @@
   }
 
   function listRow(values, id, x, y, w, title, valueW) {
-    return group(values, id, rect(x + w - valueW, y - 11, valueW + 4, 22, 'nd-flag', 6)
+    return group(values, id, rect(x + w - 44, y - 11, 52, 22, 'nd-flag', 6)
       + value(values, id, x + w - valueW, y, valueW, 17, 'end') + label(x, y + 5, title));
   }
 
