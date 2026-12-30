@@ -1,16 +1,26 @@
 /* ECL110 dashboard by Juulsen. No external card or CDN dependencies. */
-const ECL_VERSION = '0.7.1';
+const ECL_VERSION = '0.7.2';
+const ECL_LIBS = [['ecl110-plant.js','Ecl110Plant'],['ecl110-diagram.js','Ecl110Diagram'],['ecl110-chart.js','Ecl110Chart'],['ecl110-wizard.js','Ecl110Wizard'],['ecl110-art.js','Ecl110Art']];
+let eclLibsLoad;
+let eclLibsAttempt = 0;
+function eclRetryDelay(attempt){return Math.min(30000,2000*2**Math.max(0,attempt));}
 async function eclLoadLibs(){
-  if(globalThis.Ecl110Plant&&globalThis.Ecl110Diagram&&globalThis.Ecl110Chart&&globalThis.Ecl110Wizard&&globalThis.Ecl110Art)return;
-  for(const file of ['ecl110-plant.js','ecl110-diagram.js','ecl110-chart.js','ecl110-wizard.js','ecl110-art.js']){
-    await new Promise((resolve,reject)=>{
-      const script=document.createElement('script');
-      script.src='/ecl110-static/'+file+'?v='+ECL_VERSION;
-      script.onload=()=>resolve();
-      script.onerror=()=>reject(Error(file));
-      (document.head||document.documentElement).append(script);
-    });
-  }
+  if(ECL_LIBS.every(([,name])=>globalThis[name]))return;
+  if(eclLibsLoad)return eclLibsLoad;
+  eclLibsLoad=(async()=>{
+    for(const [file,name] of ECL_LIBS){
+      if(globalThis[name])continue;
+      await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='/ecl110-static/'+file+'?v='+ECL_VERSION+(eclLibsAttempt?'&r='+eclLibsAttempt:'');
+        script.onload=()=>{if(globalThis[name])resolve();else{script.remove();reject(Error(file));}};
+        script.onerror=()=>{script.remove();reject(Error(file));};
+        (document.head||document.documentElement).append(script);
+      });
+    }
+  })();
+  try{await eclLibsLoad;}
+  catch(error){eclLibsLoad=null;eclLibsAttempt++;throw error;}
 }
 const ECL_DEFAULT_FIELDS = ['temperature_s1','temperature_s2','temperature_s3','temperature_s4'];
 const ECL_DAYS = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
@@ -111,7 +121,7 @@ class Ecl110Card extends HTMLElement {
   static getStubConfig(){return {theme:'auto',overview:{fields:[...ECL_DEFAULT_FIELDS],layout:'tiles',size:'normal'}};}
   constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.pending=new Map();this.busy=false;this.message='';this._known=new Map();}
   connectedCallback(){
-    this._onVisible=()=>{if(document.visibilityState==='visible')this.ensureHistory(true);};
+    this._onVisible=()=>{if(document.visibilityState==='visible'){this.retryStaticNow();this.ensureHistory(true);}};
     document.addEventListener?.('visibilitychange',this._onVisible);
     this._armHistoryTimer();
     if(typeof ResizeObserver!=='function')return;
@@ -135,6 +145,9 @@ class Ecl110Card extends HTMLElement {
     clearInterval(this._historyTimer);
     this._historyTimer=undefined;
     if(this._onVisible)document.removeEventListener?.('visibilitychange',this._onVisible);
+    clearTimeout(this._loadTimer);
+    this._loadTimer=undefined;
+    if(this._connection&&this._onReady)this._connection.removeEventListener?.('ready',this._onReady);
   }
   historyHours(){
     const hours=Number(this.config?.history_hours);
@@ -155,21 +168,57 @@ class Ecl110Card extends HTMLElement {
     this._armHistoryTimer();
     if(this.catalog)this.render();else this.load();
   }
+  scheduleStaticRetry(){
+    if(typeof setTimeout!=='function')return;
+    clearTimeout(this._loadTimer);
+    const delay=eclRetryDelay(this._loadAttempt||0);
+    this._loadAttempt=(this._loadAttempt||0)+1;
+    this._loadTimer=setTimeout(()=>this.load(),delay);
+  }
+  retryStaticNow(){
+    if(this.catalog||this._staticLoading)return;
+    clearTimeout(this._loadTimer);
+    this._loadTimer=undefined;
+    this.load();
+  }
+  watchConnection(hass){
+    const connection=hass?.connection;
+    if(!connection||connection===this._connection)return;
+    if(this._connection&&this._onReady)this._connection.removeEventListener?.('ready',this._onReady);
+    this._connection=connection;
+    this._onReady=()=>this.retryStaticNow();
+    connection.addEventListener?.('ready',this._onReady);
+  }
   async load(){
+    if(this.catalog||this._staticLoading)return;
+    this._staticLoading=true;
+    this.message=this.tr('Venter på Home Assistant …','Waiting for Home Assistant …');
+    if(this.config)this.render();
     try{
       const base='/ecl110-static/';
       await eclLoadLibs();
-      const results=await Promise.all(['catalog.json','help.json'].map(async f=>{const r=await fetch(base+f+'?v='+ECL_VERSION);if(!r.ok)throw Error(`${f}: ${r.status}`);return r.json();}));
-      [this.catalog,this.help]=results;this.render();
-    }catch(e){this.message=String(e);this.render();}
+      const results=await Promise.all(['catalog.json','help.json'].map(async f=>{const r=await fetch(base+f+'?v='+ECL_VERSION,{cache:'no-store'});if(!r.ok)throw Error(`${f}: ${r.status}`);return r.json();}));
+      [this.catalog,this.help]=results;
+      this._loadAttempt=0;
+      this.message='';
+      clearTimeout(this._loadTimer);
+      this._staticLoading=false;
+      this.render();
+    }catch(e){
+      this._staticLoading=false;
+      this.message=this.tr('Venter på Home Assistant …','Waiting for Home Assistant …');
+      if(this.config)this.render();
+      this.scheduleStaticRetry();
+    }
   }
   set hass(hass){
     this._hass=hass;
+    this.watchConnection(hass);
     if(this._built&&this.hmiTheme()!==this.dataset?.hmi)this.applyTheme();
     if(!this._askedPlant){this._askedPlant=true;this.loadPlant();}
     if(!this._askedRegistry){this._askedRegistry=true;this.loadRegistry();}
     this.rememberEntities();
-    if(!this.catalog)return;
+    if(!this.catalog){this.retryStaticNow();return;}
     this.syncCurveDraft();
     const interactive=this.shadowRoot.activeElement||this.shadowRoot.querySelector('dialog[open]')||this.shadowRoot.querySelector('.tile-menu')||this.busy||this.overviewDraft;
     if(!this._built){this.render();this.noteLiveSample();return;}
@@ -1021,7 +1070,7 @@ class Ecl110Card extends HTMLElement {
 class Ecl110CardEditor extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});}
   setConfig(config){this.config=JSON.parse(JSON.stringify(config));this.render();if(!this.catalog&&!this.loading)this.load();}
-  set hass(value){this._hass=value;if(!this.shadowRoot.activeElement)this.render();}
+  set hass(value){this._hass=value;if(!this.catalog&&!this.loading)this.load();else if(!this.shadowRoot.activeElement)this.render();}
   resolvedPlant(){return globalThis.Ecl110Plant?Ecl110Plant.normalize(this.config.plant||{}): (this.config.plant||{});}
   diagramValues(){return {};}
   async disabledCandidates(){return [];}
@@ -1029,7 +1078,26 @@ class Ecl110CardEditor extends HTMLElement {
   async enableEntities(){}
   async savePlant(plant,target){const normalized=globalThis.Ecl110Plant?Ecl110Plant.normalize(plant):plant;this.config.plant=normalized;if(target==='integration')this.config.plant_target='integration';this.changed();}
   tr(da,en){return (this.config?.language||this._hass?.language||'en').startsWith('da')?da:en;}
-  async load(){this.loading=true;try{await eclLoadLibs();const r=await fetch('/ecl110-static/catalog.json?v='+ECL_VERSION);if(!r.ok)throw Error(r.status);this.catalog=await r.json();}catch{this.error=true;}finally{this.loading=false;this.render();}}
+  async load(){
+    if(this.catalog||this.loading)return;
+    this.loading=true;this.error=false;this.render();
+    try{
+      await eclLoadLibs();
+      const r=await fetch('/ecl110-static/catalog.json?v='+ECL_VERSION,{cache:'no-store'});
+      if(!r.ok)throw Error(r.status);
+      this.catalog=await r.json();
+      this._loadAttempt=0;
+    }catch{
+      this.error=true;
+      if(typeof setTimeout==='function'){
+        clearTimeout(this._loadTimer);
+        const delay=eclRetryDelay(this._loadAttempt||0);
+        this._loadAttempt=(this._loadAttempt||0)+1;
+        this._loadTimer=setTimeout(()=>{this.loading=false;this.load();},delay);
+        return;
+      }
+    }finally{this.loading=false;this.render();}
+  }
   changed(){this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:JSON.parse(JSON.stringify(this.config))},bubbles:true,composed:true}));}
   render(){
     if(!this.config)return;
@@ -1066,7 +1134,7 @@ class Ecl110CardEditor extends HTMLElement {
     refresh.onchange=()=>{const n=Math.round(Number(refresh.value));if(Number.isFinite(n)&&n>=5)this.config.history_refresh=n;else delete this.config.history_refresh;this.changed();};
     refreshLabel.append(refresh);root.append(refreshLabel);
     root.append(el('p',this.tr('Kortet tilpasser sig pladsen. Brug dashboardets Layout-fane til kortbredde og gør afsnittet bredere for at udnytte hele skærmen. Gem med dashboardets Gem-knap; valgene følger derefter dashboardet på alle enheder.','The card adapts to the available space. Use the dashboard Layout tab for card width and widen the section to use the full screen. Save with the dashboard Save button; choices then follow the dashboard across devices.')));
-    if(!this.catalog){root.append(el('p',this.error?this.tr('Feltlisten kunne ikke hentes. Luk og åbn editoren igen.','Could not load fields. Close and reopen the editor.'):this.tr('Indlæser felter…','Loading fields…')));return;}
+    if(!this.catalog){root.append(el('p',this.tr('Venter på Home Assistant …','Waiting for Home Assistant …')));return;}
     const fields=view.fields||[...ECL_DEFAULT_FIELDS];
     const selectedDevice=this._hass?.states[this.config.entity]?.attributes?.ecl_device||this.config.device||(devices.size===1?[...devices.keys()][0]:null);
     const available=new Set(entities.filter(([id,s])=>(s.attributes?.ecl_device||this._hass?.entities?.[id]?.config_entry_id)===selectedDevice).map(([id,s])=>s.attributes?.register_key||this.registerKeyFromUniqueId?.(this._hass?.entities?.[id]?.unique_id)).filter(Boolean));

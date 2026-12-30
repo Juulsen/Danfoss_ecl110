@@ -8,6 +8,11 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.7.2] - 2026-12-30
+
+- Hvis dashboardet åbner, mens Home Assistant stadig starter, kan `/ecl110-static/catalog.json` og `help.json` svare 404, før integrationen har registreret stien. Kortet blev stående på `Error: catalog.json: 404` indtil en manuel genindlæsning. Det prøver nu igen med stigende pause, viser **Venter på Home Assistant …** og tegner overblikket, når filerne svarer. Et fejlet script fjernes før næste forsøg. Nyt forsøg sker også, når kortet får et nyt `hass`-objekt, når forbindelsen melder klar, og når siden bliver synlig igen.
+- Kortets resource-URL er nu `/ecl110-static/ecl110-card.js?v=0.7.2`. Ret den under **Indstillinger → Dashboards → Ressourcer**, og genindlæs browseren helt. Modbus-adresser, entity_ids og unique_ids er uændrede.
+
 ## [0.7.1] - 2026-12-29
 
 - Kortet tegner driftsform, parallelforskydning, indstillinger, alarmer og ugeprogram igen, når Home Assistant opdaterer tilstanden. Plus og minus læser den aktuelle parallelværdi ved klik, så et forældet 0-tal ikke skriver 1 oven i en gemt 5.

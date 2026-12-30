@@ -268,5 +268,34 @@ await page.getByRole('button',{name:'Luk',exact:true}).click();
  await page.getByRole('button',{name:'Alarmer',exact:true}).click();
  assert.ok((await page.locator('ha-card').textContent()).includes('mangler'));
  assert.ok(!(await page.locator('ha-card').textContent()).includes('Vælg en ECL110-entitet'));
- if(errors.length)throw Error(errors.join('\n'));console.log('PASS: overview persistence/isolation/cancel, live updates, zero overview writes, storage failure, DA/EN help, responsive layouts, staged schedule, profile confirmation, drawing theme/contrast/variants/patching/taps/alarms');await browser.close();
+ if(errors.length)throw Error(errors.join('\n'));
+ const retry=await browser.newPage({viewport:{width:1050,height:1100}});
+ let catalogHits=0,helpHits=0;
+ await retry.route('http://ecl.test/**',r=>{
+  const urlPath=new URL(r.request().url()).pathname;
+  const name=urlPath.split('/').pop().split('?')[0];
+  if(name==='catalog.json'){catalogHits++;if(catalogHits<=2)return r.fulfill({status:404,contentType:'text/plain',body:'missing'});}
+  if(name==='help.json'){helpHits++;if(helpHits<=2)return r.fulfill({status:404,contentType:'text/plain',body:'missing'});}
+  const rel=decodeURIComponent(urlPath.replace(/^\/ecl110-static\//,'').replace(/^\//,''));
+  const file=require('path').join(root,rel);
+  if(rel.endsWith('.json')&&fs.existsSync(file))return r.fulfill({contentType:'application/json; charset=utf-8',body:fs.readFileSync(file)});
+  if(rel.endsWith('.js')&&fs.existsSync(file))return r.fulfill({contentType:'text/javascript; charset=utf-8',body:fs.readFileSync(file)});
+  return r.fulfill({contentType:'text/html',body:'<style>body{background:#111418;color:#e8eef6;font:15px system-ui;padding:16px}ecl110-card{display:block;max-width:480px;margin:auto}</style><ecl110-card></ecl110-card>'});
+ });
+ await retry.goto('http://ecl.test/');
+ await retry.addScriptTag({path:root+'ecl110-card.js'});
+ await retry.evaluate(()=>{
+  const states={};const put=(key,state,domain='sensor')=>{states[domain+'.ecl_'+key]={state:String(state),attributes:{ecl_device:'retry',ecl_application:'130',register_key:key,unit_of_measurement:'°C'}};};
+  [7.8,21,39.7,35.8].forEach((t,i)=>put('temperature_s'+(i+1),t));
+  const card=document.querySelector('ecl110-card');
+  card.setConfig({type:'custom:ecl110-card'});
+  card.hass={user:{id:'retry',is_admin:false},language:'da',states,formatEntityState:s=>s.state,callService:async()=>{},callWS:async()=>({})};
+ });
+ await retry.getByText('Venter på Home Assistant …',{exact:true}).waitFor();
+ assert.ok(!(await retry.locator('ha-card').textContent()).includes('catalog.json: 404'));
+ await retry.getByRole('button',{name:'Overblik',exact:true}).waitFor({timeout:15000});
+ assert.ok(catalogHits>=3&&helpHits>=3);
+ assert.ok((await retry.locator('ha-card').textContent()).includes('7,8 °C')||(await retry.locator('ha-card').textContent()).includes('7.8'));
+ await retry.close();
+ console.log('PASS: overview persistence/isolation/cancel, live updates, zero overview writes, storage failure, DA/EN help, responsive layouts, staged schedule, profile confirmation, drawing theme/contrast/variants/patching/taps/alarms, static 404 retry');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});
