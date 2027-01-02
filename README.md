@@ -204,28 +204,30 @@ plant:
     heat_power: sensor.varmemaaler_effekt
 ```
 
-![Graphic overview, dark](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-graphic-0.5.2.png)
+![Graphic overview (dark), Juulsen card 0.7.2 — direct plant drawing with Driftsform, Boost, and Parallelforskydning tiles](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-graphic-0.7.2.png)
 
-![Graphic overview, light](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-light-0.5.2.png)
-
-![Mobile](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-mobile-0.5.2.png)
-
-![Curve](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-0.5.2.png)
-
-![Curve, mobile](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-mobile-0.5.2.png)
-
-![Plant wizard, step 2](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-wizard-0.5.2.png)
-
-The screenshots above are from 0.5.2. They do not show the 0.7 drawing or the 0.7.1 tile controls. From 0.7.1 the overview no longer has a separate mode/parallel/boost strip under the card.
-
-### Older screenshot (0.4.2, simulated data)
-
-![Dashboard overview](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-overview-0.4.2.jpg)
+Live Home Assistant dashboard (dark theme). From **0.7.1** onward, operating mode, flow boost, and parallel displacement are menus and ± controls on those tiles; there is no separate control strip under the graphic.
 
 <details>
-<summary>Weekly schedule preview (0.4.2)</summary>
+<summary>Older screenshots (0.5.2 and earlier)</summary>
 
-![Weekly schedule](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-schedule-0.4.2.jpg)
+These images predate the 0.7 plant drawing and 0.7.1 tile controls.
+
+![Graphic overview, dark (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-graphic-0.5.2.png)
+
+![Graphic overview, light (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-light-0.5.2.png)
+
+![Mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-mobile-0.5.2.png)
+
+![Curve (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-0.5.2.png)
+
+![Curve, mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-mobile-0.5.2.png)
+
+![Plant wizard, step 2 (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-wizard-0.5.2.png)
+
+![Dashboard overview (0.4.2, simulated data)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-overview-0.4.2.jpg)
+
+![Weekly schedule (0.4.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-schedule-0.4.2.jpg)
 
 </details>
 
