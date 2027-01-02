@@ -1,5 +1,5 @@
 /* ECL110 dashboard by Juulsen. No external card or CDN dependencies. */
-const ECL_VERSION = '0.7.2';
+const ECL_VERSION = '0.7.3';
 const ECL_LIBS = [['ecl110-plant.js','Ecl110Plant'],['ecl110-diagram.js','Ecl110Diagram'],['ecl110-chart.js','Ecl110Chart'],['ecl110-wizard.js','Ecl110Wizard'],['ecl110-art.js','Ecl110Art']];
 let eclLibsLoad;
 let eclLibsAttempt = 0;
