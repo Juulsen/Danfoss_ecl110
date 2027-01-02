@@ -136,7 +136,7 @@ Changing the target alone does not change mode or the weekly schedule. Flow or r
 1. **Settings → Dashboards → Resources → Add resource** — type **JavaScript module**:
 
    ```text
-   /ecl110-static/ecl110-card.js?v=0.7.2
+   /ecl110-static/ecl110-card.js?v=0.7.3
    ```
 
 2. Add a manual card:
@@ -208,29 +208,6 @@ plant:
 
 Live Home Assistant dashboard (dark theme). From **0.7.1** onward, operating mode, flow boost, and parallel displacement are menus and ± controls on those tiles; there is no separate control strip under the graphic.
 
-<details>
-<summary>Older screenshots (0.5.2 and earlier)</summary>
-
-These images predate the 0.7 plant drawing and 0.7.1 tile controls.
-
-![Graphic overview, dark (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-graphic-0.5.2.png)
-
-![Graphic overview, light (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-light-0.5.2.png)
-
-![Mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-mobile-0.5.2.png)
-
-![Curve (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-0.5.2.png)
-
-![Curve, mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-mobile-0.5.2.png)
-
-![Plant wizard, step 2 (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-wizard-0.5.2.png)
-
-![Dashboard overview (0.4.2, simulated data)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-overview-0.4.2.jpg)
-
-![Weekly schedule (0.4.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-schedule-0.4.2.jpg)
-
-</details>
-
 ## Schedules and heating suggestions
 
 **Schedule:** edit two start/stop pairs per day, optionally copy to other weekdays, then save. Editing alone does not write. Times use half-hour steps; **24:00 is not the same as 00:00**. Periods must be ordered within a day; equal start/stop disables that interval. Split overnight periods across days.
@@ -260,7 +237,7 @@ Definitions live in [`registers.py`](custom_components/danfoss_ecl110_modbus/reg
 | **Modbus error from ECL** | Correct slave ID, no duplicate masters, increase **request delay** or **timeout** |
 | **Entities unavailable** | Scan interval, gateway logs, pymodbus errors in the Home Assistant log |
 | **Climate shows no current temp** | S2 not wired or disabled; setpoint control can still work |
-| **Card blank or old UI** | Correct resource URL with `?v=0.7.2`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
+| **Card blank or old UI** | Correct resource URL with `?v=0.7.3`, a single Danfoss ECL110 dashboard resource, browser hard refresh, HA restart after upgrade |
 | **Trend shows a few seconds or 1970** | Upgrade to 0.6.2 or newer so history timestamps are read as Unix seconds |
 | **Control disabled in card** | Entity disabled on device page; enable after wizard prompt |
 

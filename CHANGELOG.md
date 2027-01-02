@@ -8,6 +8,10 @@ The project follows [Semantic Versioning](https://semver.org/). During the pre-1
 
 - Direct serial RTU transport remains planned.
 
+## [0.7.3] - 2027-01-02
+
+- README: removed outdated screenshots. No code changes.
+
 ## [0.7.2] - 2026-12-30
 
 - Hvis dashboardet åbner, mens Home Assistant stadig starter, kan `/ecl110-static/catalog.json` og `help.json` svare 404, før integrationen har registreret stien. Kortet blev stående på `Error: catalog.json: 404` indtil en manuel genindlæsning. Det prøver nu igen med stigende pause, viser **Venter på Home Assistant …** og tegner overblikket, når filerne svarer. Et fejlet script fjernes før næste forsøg. Nyt forsøg sker også, når kortet får et nyt `hass`-objekt, når forbindelsen melder klar, og når siden bliver synlig igen.
