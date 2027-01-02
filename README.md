@@ -208,29 +208,6 @@ plant:
 
 Live Home Assistant dashboard (dark theme). From **0.7.1** onward, operating mode, flow boost, and parallel displacement are menus and ± controls on those tiles; there is no separate control strip under the graphic.
 
-<details>
-<summary>Older screenshots (0.5.2 and earlier)</summary>
-
-These images predate the 0.7 plant drawing and 0.7.1 tile controls.
-
-![Graphic overview, dark (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-graphic-0.5.2.png)
-
-![Graphic overview, light (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-light-0.5.2.png)
-
-![Mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-mobile-0.5.2.png)
-
-![Curve (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-0.5.2.png)
-
-![Curve, mobile (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-curve-mobile-0.5.2.png)
-
-![Plant wizard, step 2 (0.5.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-wizard-0.5.2.png)
-
-![Dashboard overview (0.4.2, simulated data)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-overview-0.4.2.jpg)
-
-![Weekly schedule (0.4.2)](https://raw.githubusercontent.com/Juulsen/Danfoss_ecl110/main/docs/images/ecl110-schedule-0.4.2.jpg)
-
-</details>
-
 ## Schedules and heating suggestions
 
 **Schedule:** edit two start/stop pairs per day, optionally copy to other weekdays, then save. Editing alone does not write. Times use half-hour steps; **24:00 is not the same as 00:00**. Periods must be ordered within a day; equal start/stop disables that interval. Split overnight periods across days.
